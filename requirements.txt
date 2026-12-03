@@ -1,0 +1,3 @@
+# Packages Streamlit Community Cloud installs before running app.py
+streamlit>=1.45
+pandas>=2.2

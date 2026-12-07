@@ -30,6 +30,7 @@ MY_START = date(MY, 1, 1)
 MY_END = date(MY, 12, 31)
 
 OPEN, CLOSED, EXCLUDED = "Open gap", "Closed", "Excluded"
+NOT_ENROLLED = "Not eligible: enrollment"   # passes age/diagnosis but fails continuous enrollment
 
 # Step outcomes shown in the explanation checklist
 PASS, FAIL, SKIPPED, NOT_CHECKED = "Pass", "Fail", "Not evaluated", "Not checked"
@@ -44,6 +45,8 @@ HYPERTENSION_ICD = {"I10"}                          # NCQA: HTN dx by June 30 of
 
 A1C_TEST_CPT = {"83036"}
 A1C_LOINC = {"4548-4"}
+GMI_LOINC = {"97506-0"}   # glucose management indicator (CGM); NCQA MY2025 accepts HbA1c OR GMI.
+                          # LOINC code itself not confirmed from a cited source (see docs/NCQA_MY2025_RULES.md)
 A1C_CPT2 = {"3044F": "<7%", "3051F": "7-7.9%", "3052F": "8-9%", "3046F": ">9%"}
 A1C_CPT2_CONTROLLED = {"3044F", "3051F"}            # <8%
 
@@ -62,11 +65,15 @@ URINE_CREATININE_CPT = {"82570"}
 
 # NCQA: KED and CBP exclude end-stage renal disease / dialysis (any time through 12/31 of MY);
 # CBP also excludes kidney transplant. Not in the CDI spec, but the extract carries ICD-10 dx.
-ESRD_DIALYSIS_ICD = {"N186", "Z992"}                # N18.6 ESRD, Z99.2 dependence on dialysis
+# ESRD / dialysis (approved fix KED5): N18.5 CKD stage 5, N18.6 ESRD, Z99.2 dialysis dependence,
+# plus dialysis procedure codes (CPT 90935-90999, 99512; HCPCS G0257, S9339) per Molina/Aetna 2025 guides
+ESRD_DIALYSIS_ICD = {"N185", "N186", "Z992", "90935", "90937", "90945", "90947", "90997", "90999",
+                     "99512", "G0257", "S9339"}
 KIDNEY_TRANSPLANT_ICD = {"Z940"}                    # Z94.0 kidney transplant status
 
 MAMMOGRAM_CPT = {"77061", "77065", "77066", "77067"}   # spec: 77061; NCQA: 77065-77067 also count
 BILATERAL_MASTECTOMY = {"Z9013", "0HTV0ZZ", "22418005"}
+RIGHT_MASTECTOMY, LEFT_MASTECTOMY = {"Z9011"}, {"Z9012"}   # approved fix BCS5: both sides = bilateral
 
 FOBT_CPT = {"82270"}
 COLOGUARD = {"81528", "708699002"}
@@ -78,7 +85,24 @@ TOTAL_COLECTOMY = {"119771000119101"}
 
 CERVICAL_CYTOLOGY_CPT = {"88141"}
 HPV_TEST_CPT = {"87624"}
-HYSTERECTOMY = {"51925", "57530", "Z90710", "Z90712"}
+HYSTERECTOMY = {"51925", "57530", "Z90710", "Z90712", "Q515"}   # Q51.5 cervical agenesis (approved fix CCS3)
+
+# Eye enucleation (approved fix EED5, new NCQA exclusion in MY2025): bilateral, or two unilateral
+# enucleations on dates 14+ days apart. CPT enucleation codes; the code list itself is not from a cited
+# source (see docs/NCQA_MY2025_RULES.md).
+ENUCLEATION_CPT = {"65091", "65093", "65101", "65103", "65105", "65110", "65112", "65114"}
+
+# Continuous enrollment windows (approved; see docs/NCQA_MY2025_RULES.md "Proposed enrollment windows").
+# Each window is split into calendar-year segments: at most ONE gap of up to 45 days per segment, and
+# the member must be enrolled on the anchor date (12/31 of the measurement year).
+_Y = lambda y: (str(y), date(y, 1, 1), date(y, 12, 31))   # noqa: E731
+ENROLLMENT_WINDOWS = {
+    "GSD": [_Y(2025)], "CBP": [_Y(2025)], "EED": [_Y(2025)], "KED": [_Y(2025)],   # CBP/EED/KED: unverified
+    "COL-E": [_Y(2024), _Y(2025)],
+    "BCS-E": [("Oct-Dec 2023", date(2023, 10, 1), date(2023, 12, 31)), _Y(2024), _Y(2025)],
+    "CCS-E": [_Y(2023), _Y(2024), _Y(2025)],                                        # unverified: sources conflict
+}
+MAX_GAP_DAYS = 45
 
 MEASURES = {
     "GSD": "Glycemic Status <8% (Diabetes)",
@@ -190,10 +214,74 @@ class Trace:
 
 
 # ---------------------------------------------------------------- shared denominator checks
-def check_enrollment(t, member):
-    return t.add(DENOM, f"Enrolled with the plan in {MY}",
-                 f"MemberKey {member['MemberKey']} is on the member roster. (The extract has no "
-                 "enrollment spans, so continuous-enrollment gaps cannot be checked.)", PASS)
+def coverage_text(spans):
+    return ", ".join(f"{fmt(a)} to {fmt(b) if b else 'ongoing'}" for a, b in spans)
+
+
+def gaps_in(spans, start, end):
+    """Uncovered stretches of [start, end] as (first_day, last_day) pairs."""
+    gaps, cursor = [], start
+    for a, b in spans:
+        b = b or date.max
+        if b < cursor or a > end:
+            continue
+        if a > cursor:
+            gaps.append((cursor, min(a - timedelta(days=1), end)))
+        cursor = max(cursor, b + timedelta(days=1)) if b != date.max else date.max
+        if cursor > end:
+            break
+    if cursor <= end:
+        gaps.append((cursor, end))
+    return gaps
+
+
+def check_continuous_enrollment(t, member, measure):
+    """Adds the enrollment step. Returns None if it passes, else (reason, evidence date)."""
+    segments = ENROLLMENT_WINDOWS[measure]
+    window = f"{fmt(segments[0][1])} to {fmt(segments[-1][2])}"
+    label = (f"Continuous enrollment {window} (no more than one gap of up to {MAX_GAP_DAYS} days per "
+             f"year; enrolled on 12/31/{MY})")
+    spans = member["Coverage"]
+    if spans is None:   # no enrollment file loaded (e.g. an old fixture)
+        t.add(DENOM, label, "No enrollment file loaded, so enrollment cannot be checked", NOT_CHECKED)
+        return None
+    if not spans:
+        t.add(DENOM, label, "No coverage span on file for this member", FAIL)
+        return ("No enrollment record on file", None)
+    notes, problem = [], None
+    for name, s, e in segments:
+        gaps = gaps_in(spans, s, e)
+        if not gaps:
+            notes.append(f"{name}: no gaps")
+            continue
+        desc = "; ".join(f"{fmt(a)} to {fmt(b)} ({(b - a).days + 1} days)" for a, b in gaps)
+        notes.append(f"{name}: {len(gaps)} gap{'s' if len(gaps) > 1 else ''}: {desc}")
+        long_gaps = [(a, b) for a, b in gaps if (b - a).days + 1 > MAX_GAP_DAYS]
+        if problem is None and long_gaps:
+            a, b = long_gaps[0]
+            problem = (f"Coverage gap of {(b - a).days + 1} days in {name} ({fmt(a)} to {fmt(b)}); "
+                       f"max {MAX_GAP_DAYS}", a)
+        elif problem is None and len(gaps) > 1:
+            problem = (f"{len(gaps)} coverage gaps in {name} (only one allowed)", gaps[1][0])
+    first_start = spans[0][0]
+    if first_start > segments[0][1] and problem is not None:
+        # A late joiner: say so plainly instead of describing the whole pre-enrollment period as a "gap"
+        problem = (f"Enrolled only from {fmt(first_start)}; this measure needs coverage from "
+                   f"{fmt(segments[0][1])}", first_start)
+    anchor_ok = not gaps_in(spans, MY_END, MY_END)
+    if not anchor_ok:
+        ended = max((b for a, b in spans if b and b < MY_END), default=None)
+        problem = (f"Not enrolled on 12/31/{MY}" + (f" (coverage ended {fmt(ended)})" if ended else ""), ended)
+        notes.append(f"not enrolled on 12/31/{MY}")
+    t.add(DENOM, label, f"Coverage: {coverage_text(spans)}. " + "; ".join(notes),
+          FAIL if problem else PASS)
+    return problem
+
+
+def not_enrolled(t, problem, numerator_label):
+    t.add(EXCL, "Exclusion checks", "Skipped: the member fails continuous enrollment", SKIPPED)
+    t.add(NUMER, numerator_label, "Skipped: the member fails continuous enrollment", SKIPPED)
+    return t.finish(NOT_ENROLLED, problem[0], problem[1])
 
 
 def check_age(t, member, lo, hi, groups=None):
@@ -221,16 +309,24 @@ def check_diabetes(t, rows):
 
 
 def check_hypertension(t, rows):
+    """NCQA: at least two visits on DIFFERENT dates with a hypertension diagnosis, 1/1 of the prior
+    year to 6/30 of the MY. Returns the date of the second diagnosis, or None."""
     hits = rows_with(rows, HYPERTENSION_ICD, date(MY - 1, 1, 1), date(MY, 6, 30))
-    return t.add(DENOM, f"Hypertension diagnosis (I10) 1/1/{MY - 1}-6/30/{MY}",
-                 describe(hits, HYPERTENSION_ICD), PASS if len(hits) else FAIL)
+    dates = sorted(set(hits["DOS"]))
+    ok = len(dates) >= 2
+    t.add(DENOM, f"Hypertension diagnosis (I10) on at least 2 different dates, 1/1/{MY - 1}-6/30/{MY}",
+          f"{len(dates)} date{'s' if len(dates) != 1 else ''}: {describe(hits, HYPERTENSION_ICD)}"
+          + (f"; second diagnosis {fmt(dates[1])}" if ok else ""), PASS if ok else FAIL)
+    return dates[1] if ok else None
 
 
 # ---------------------------------------------------------------- exclusion checks
 def run_exclusions(t, member, rows, specific=(), frailty_applies=True):
     """Runs every exclusion check (all are shown in the trace). Returns (reason, date) or None.
 
-    specific: list of (label, reason_prefix, code_set_or_prefixes, start, end, use_earliest)
+    specific: list of (label, reason_prefix, code_set_or_prefixes, start, end, use_earliest[, rule])
+    rule (optional): function(hits) -> (qualifying_hits, note) for exclusions that need more than one
+    code to be present (e.g. two enucleations 14+ days apart, or a left AND a right mastectomy).
     """
     checks = [
         ("Hospice services (CPT 99377) during 2025", "Hospice services", HOSPICE_CPT, MY_START, MY_END, False),
@@ -238,13 +334,18 @@ def run_exclusions(t, member, rows, specific=(), frailty_applies=True):
         *specific,
     ]
     found = None
-    for label, reason, codes, start, end, use_earliest in checks:
+    for label, reason, codes, start, end, use_earliest, *rule in checks:
         if isinstance(codes, tuple):
             hits = icd_prefix_rows(rows, codes, start, end)
         else:
             hits = rows_with(rows, codes, start, end)
+        data = describe(hits, codes)
+        if rule and len(hits):
+            found_hits = hits
+            hits, note = rule[0](hits)
+            data = f"{describe(found_hits, codes)}. {note}"
         excluded = len(hits) > 0
-        t.add(EXCL, label, describe(hits, codes), FAIL if excluded else PASS)
+        t.add(EXCL, label, data, FAIL if excluded else PASS)
         if excluded and found is None:
             row = hits.sort_values("DOS").iloc[0 if use_earliest else -1]
             found = (f"{reason} ({matched_code(row, codes)}) on {fmt(row['DOS'])}", row["DOS"])
@@ -253,6 +354,21 @@ def run_exclusions(t, member, rows, specific=(), frailty_applies=True):
               "Needs claims data (frailty and advanced-illness value sets) that is not in this extract",
               NOT_CHECKED)
     return found
+
+
+def two_enucleations_14_days_apart(hits):
+    dates = sorted(set(hits["DOS"]))
+    if len(dates) >= 2 and (dates[-1] - dates[0]).days >= 14:
+        return hits, f"Two enucleations {(dates[-1] - dates[0]).days} days apart: counts as bilateral"
+    return hits.iloc[0:0], "Only one enucleation (or dates under 14 days apart): not an exclusion"
+
+
+def left_and_right_mastectomy(hits):
+    has_r = hits["ICD10"].isin(RIGHT_MASTECTOMY).any()
+    has_l = hits["ICD10"].isin(LEFT_MASTECTOMY).any()
+    if has_r and has_l:
+        return hits, "Both a right (Z90.11) and a left (Z90.12) mastectomy: counts as bilateral"
+    return hits.iloc[0:0], f"Only the {'right' if has_r else 'left'} side: not an exclusion"
 
 
 def excluded(t, found, numerator_label):
@@ -264,13 +380,15 @@ def excluded(t, found, numerator_label):
 def gsd(member, rows):
     """Glycemic Status Assessment: diabetics 18-75, most recent 2025 HbA1c < 8.0%."""
     t = Trace()
-    if not (check_enrollment(t, member) and check_age(t, member, 18, 75) and check_diabetes(t, rows)):
+    if not (check_age(t, member, 18, 75) and check_diabetes(t, rows)):
         return None
+    if (problem := check_continuous_enrollment(t, member, "GSD")):
+        return not_enrolled(t, problem, "Most recent 2025 HbA1c or GMI below 8.0%")
     if (found := run_exclusions(t, member, rows)):
-        return excluded(t, found, "Most recent 2025 HbA1c below 8.0%")
+        return excluded(t, found, "Most recent 2025 HbA1c or GMI below 8.0%")
 
-    all_a1c = rows[rows["CPT"].isin(A1C_TEST_CPT | set(A1C_CPT2)) | rows["LOINC"].isin(A1C_LOINC)
-                   | rows["A1c"].notna()]
+    all_a1c = rows[rows["CPT"].isin(A1C_TEST_CPT | set(A1C_CPT2))
+                   | rows["LOINC"].isin(A1C_LOINC | GMI_LOINC) | rows["A1c"].notna()]
     in_year = in_window(all_a1c, MY_START, MY_END)
     older = all_a1c[all_a1c["DOS"] < MY_START]
     later = all_a1c[all_a1c["DOS"] > MY_END]
@@ -280,14 +398,16 @@ def gsd(member, rows):
         for d, day in df.groupby("DOS"):
             vals = day["A1c"].dropna()
             shown = f"{vals.min():g}%" if len(vals) else "no value"
-            out.append(f"{fmt(d)} = {shown} [{sources(day)}]")
+            kind = " GMI" if day["LOINC"].isin(GMI_LOINC).any() else ""
+            out.append(f"{fmt(d)} ={kind} {shown} [{sources(day)}]")
         return "; ".join(out)
 
     ignored = "; ".join(x for x in [
         f"ignored before {MY}: {a1c_list(older)}" if len(older) else "",
         f"ignored after {MY}: {a1c_list(later)}" if len(later) else ""] if x)
     tests_data = (a1c_list(in_year) if len(in_year) else "None in 2025") + (f" ({ignored})" if ignored else "")
-    if not t.add(NUMER, f"HbA1c test during {MY} (CPT 83036, LOINC 4548-4 or CPT II result code)",
+    if not t.add(NUMER, f"HbA1c or GMI during {MY} (CPT 83036, LOINC 4548-4, GMI LOINC 97506-0 or CPT II "
+                 "result code)",
                  tests_data, PASS if len(in_year) else FAIL):
         if len(all_a1c[all_a1c["DOS"] <= MY_END]):
             last = all_a1c[all_a1c["DOS"] <= MY_END]["DOS"].max()
@@ -298,15 +418,17 @@ def gsd(member, rows):
     last_date = in_year["DOS"].max()
     day = in_year[in_year["DOS"] == last_date]
     values = day["A1c"].dropna().drop_duplicates().sort_values()   # lab row + CPT II row repeat it
-    check = "Most recent 2025 HbA1c below 8.0% (lowest value if several that day)"
+    check = "Most recent 2025 HbA1c or GMI below 8.0% (lowest value if several that day)"
     if len(values):
         v = values.min()
         ok = v < 8.0
+        low_rows = day[day["A1c"] == v]
+        name = "GMI" if low_rows["LOINC"].isin(GMI_LOINC).all() else "HbA1c"
         t.add(NUMER, check, f"Most recent test {fmt(last_date)}: {', '.join(f'{x:g}%' for x in values)} "
               f"-> {v:g}% [source: {sources(day[day['A1c'].notna()])}]", PASS if ok else FAIL)
         if ok:
-            return t.finish(CLOSED, f"Last HbA1c {v:g}% on {fmt(last_date)} (under 8%)", last_date)
-        return t.finish(OPEN, f"Last HbA1c {v:g}% on {fmt(last_date)} (8% or higher)", last_date,
+            return t.finish(CLOSED, f"Last {name} {v:g}% on {fmt(last_date)} (under 8%)", last_date)
+        return t.finish(OPEN, f"Last {name} {v:g}% on {fmt(last_date)} (8% or higher)", last_date,
                         out_of_control=True)
     # No numeric value -> fall back to the CPT Category II result code (spec row 17)
     cpt2 = sorted(set(day["CPT"]) & set(A1C_CPT2))
@@ -327,10 +449,15 @@ def gsd(member, rows):
 def cbp(member, rows):
     """Controlling High BP: hypertensives 18-85, most recent 2025 BP < 140/90."""
     t = Trace()
-    if not (check_enrollment(t, member) and check_age(t, member, 18, 85) and check_hypertension(t, rows)):
+    if not check_age(t, member, 18, 85):
         return None
+    second_dx = check_hypertension(t, rows)
+    if second_dx is None:
+        return None
+    if (problem := check_continuous_enrollment(t, member, "CBP")):
+        return not_enrolled(t, problem, "Most recent 2025 BP below 140/90")
     found = run_exclusions(t, member, rows, specific=[
-        ("End-stage renal disease or dialysis (N18.6, Z99.2) on/before 12/31/2025",
+        ("End-stage renal disease or dialysis (N18.5, N18.6, Z99.2, dialysis CPT/HCPCS) on/before 12/31/2025",
          "ESRD/dialysis", ESRD_DIALYSIS_ICD, None, MY_END, True),
         ("Kidney transplant (Z94.0) on/before 12/31/2025", "Kidney transplant",
          KIDNEY_TRANSPLANT_ICD, None, MY_END, True),
@@ -339,7 +466,12 @@ def cbp(member, rows):
         return excluded(t, found, "Most recent 2025 BP below 140/90")
 
     readings, notes = [], []   # one representative reading per date that has BOTH halves
-    for dos, day in in_window(rows, MY_START, MY_END).groupby("DOS"):
+    # NCQA: the reading must be in the MY and on or after the date of the SECOND hypertension diagnosis
+    before = rows[(rows["DOS"] >= MY_START) & (rows["DOS"] < second_dx) & (rows["SBP"].notna() | rows["DBP"].notna())]
+    if len(before):
+        notes.append(f"ignored, before the 2nd diagnosis on {fmt(second_dx)}: "
+                     f"{', '.join(sorted({fmt(d) for d in before['DOS']}))}")
+    for dos, day in in_window(rows, max(MY_START, second_dx), MY_END).groupby("DOS"):
         sbp_vals, dbp_vals = day["SBP"].dropna(), day["DBP"].dropna()
         day_codes = set(day["CPT"])
         # NCQA: multiple readings on one date -> lowest systolic and lowest diastolic
@@ -374,8 +506,11 @@ def cbp(member, rows):
     listing = "; ".join(f"{fmt(d)} {s}/{dd} [{src}]" for d, s, dd, _, _, src in readings) or "None in 2025"
     if notes:
         listing += f" ({'; '.join(notes)})"
-    if not t.add(NUMER, f"Complete BP reading (systolic + diastolic) during {MY}", listing,
-                 PASS if readings else FAIL):
+    if not t.add(NUMER, f"Complete BP reading (systolic + diastolic) during {MY}, on or after the 2nd "
+                 f"diagnosis ({fmt(second_dx)})", listing, PASS if readings else FAIL):
+        if len(before):
+            return t.finish(OPEN, f"No complete BP reading on or after the 2nd hypertension diagnosis "
+                                  f"({fmt(second_dx)})")
         return t.finish(OPEN, f"No complete BP reading in {MY}")
 
     dos, s_txt, d_txt, ok, detail, src = max(readings, key=lambda r: r[0])   # most recent date
@@ -389,9 +524,15 @@ def cbp(member, rows):
 def eed(member, rows):
     """Eye Exam: diabetics 18-75, retinal exam in 2025, or a negative exam in 2024."""
     t = Trace()
-    if not (check_enrollment(t, member) and check_age(t, member, 18, 75) and check_diabetes(t, rows)):
+    if not (check_age(t, member, 18, 75) and check_diabetes(t, rows)):
         return None
-    if (found := run_exclusions(t, member, rows)):
+    if (problem := check_continuous_enrollment(t, member, "EED")):
+        return not_enrolled(t, problem, "Retinal eye exam")
+    found = run_exclusions(t, member, rows, specific=[
+        ("Bilateral eye enucleation (two enucleations 14+ days apart) on/before 12/31/2025",
+         "Bilateral eye enucleation", ENUCLEATION_CPT, None, MY_END, False, two_enucleations_14_days_apart),
+    ])
+    if found:
         return excluded(t, found, "Retinal eye exam")
 
     this_year = rows_with(rows, EYE_EXAM_CPT, MY_START, MY_END)
@@ -418,10 +559,12 @@ def eed(member, rows):
 def ked(member, rows):
     """Kidney Health Evaluation: diabetics 18-85, eGFR AND uACR in 2025."""
     t = Trace()
-    if not (check_enrollment(t, member) and check_age(t, member, 18, 85) and check_diabetes(t, rows)):
+    if not (check_age(t, member, 18, 85) and check_diabetes(t, rows)):
         return None
+    if (problem := check_continuous_enrollment(t, member, "KED")):
+        return not_enrolled(t, problem, "eGFR and uACR")
     found = run_exclusions(t, member, rows, specific=[
-        ("End-stage renal disease or dialysis (N18.6, Z99.2) on/before 12/31/2025",
+        ("End-stage renal disease or dialysis (N18.5, N18.6, Z99.2, dialysis CPT/HCPCS) on/before 12/31/2025",
          "ESRD/dialysis", ESRD_DIALYSIS_ICD, None, MY_END, True),
     ])
     if found:
@@ -481,12 +624,16 @@ def bcs(member, rows):
     """Breast Cancer Screening (NCQA MY2025): women 42-74, mammogram 10/1/2023 - 12/31/2025."""
     t = Trace()
     lo, hi = BCS_AGE_RANGE
-    if not (check_enrollment(t, member) and check_female(t, member)
-            and check_age(t, member, lo, hi, groups=BCS_REPORTING_GROUPS)):
+    if not (check_female(t, member) and check_age(t, member, lo, hi, groups=BCS_REPORTING_GROUPS)):
         return None
+    if (problem := check_continuous_enrollment(t, member, "BCS-E")):
+        return not_enrolled(t, problem, "Mammogram in look-back")
     found = run_exclusions(t, member, rows, specific=[
         ("Bilateral mastectomy (Z90.13, 0HTV0ZZ, SNOMED 22418005) on/before 12/31/2025",
          "History of bilateral mastectomy", BILATERAL_MASTECTOMY, None, MY_END, True),
+        ("Right AND left unilateral mastectomy (Z90.11 + Z90.12) on/before 12/31/2025",
+         "Right and left mastectomy", RIGHT_MASTECTOMY | LEFT_MASTECTOMY, None, MY_END, False,
+         left_and_right_mastectomy),
     ])
     if found:
         return excluded(t, found, "Mammogram in look-back")
@@ -509,8 +656,10 @@ def bcs(member, rows):
 def col(member, rows):
     """Colorectal Cancer Screening: ages 45-75, any test within its own lookback."""
     t = Trace()
-    if not (check_enrollment(t, member) and check_age(t, member, 45, 75)):
+    if not check_age(t, member, 45, 75):
         return None
+    if (problem := check_continuous_enrollment(t, member, "COL-E")):
+        return not_enrolled(t, problem, "Colorectal screening within its look-back")
     found = run_exclusions(t, member, rows, specific=[
         ("Colorectal cancer (C18-C20, Z85.038, Z85.048) on/before 12/31/2025",
          "Colorectal cancer on record", COLORECTAL_CANCER_PREFIX, None, MY_END, True),
@@ -553,11 +702,14 @@ def col(member, rows):
 def ccs(member, rows):
     """Cervical Cancer Screening: women 21-64; Pap within 3 yrs, or HPV within 5 yrs at age 30+."""
     t = Trace()
-    if not (check_enrollment(t, member) and check_female(t, member) and check_age(t, member, 21, 64)):
+    if not (check_female(t, member) and check_age(t, member, 21, 64)):
         return None
+    if (problem := check_continuous_enrollment(t, member, "CCS-E")):
+        return not_enrolled(t, problem, "Pap or HPV test within its look-back")
     found = run_exclusions(t, member, rows, frailty_applies=False, specific=[
-        ("Hysterectomy with no residual cervix (51925, 57530, Z90.710) on/before 12/31/2025",
-         "Hysterectomy with no residual cervix", HYSTERECTOMY, None, MY_END, True),
+        ("Hysterectomy with no residual cervix or cervical agenesis (51925, 57530, Z90.710, Q51.5) "
+         "on/before 12/31/2025",
+         "Hysterectomy with no residual cervix or cervical agenesis", HYSTERECTOMY, None, MY_END, True),
     ])
     if found:
         return excluded(t, found, "Pap or HPV test within its look-back")
@@ -647,11 +799,14 @@ def rate_row(r):
     closed, open_ = (r["Status"] == CLOSED).sum(), (r["Status"] == OPEN).sum()
     denom = closed + open_
     return {"Eligible": int(denom), "Closed": int(closed), "Open gaps": int(open_),
-            "Excluded": int((r["Status"] == EXCLUDED).sum()), "Rate": closed / denom if denom else None}
+            "Excluded": int((r["Status"] == EXCLUDED).sum()),
+            "Not enrolled": int((r["Status"] == NOT_ENROLLED).sum()),
+            "Rate": closed / denom if denom else None}
 
 
 def compliance_summary(results):
-    """Rate = Closed / (Closed + Open). Excluded members leave the denominator (HEDIS convention)."""
+    """Rate = Closed / (Closed + Open). Excluded members and members who fail continuous enrollment
+    are outside the denominator (HEDIS convention)."""
     return pd.DataFrame([{"Measure": code, "Measure name": name, **rate_row(results[results["Measure"] == code])}
                          for code, name in MEASURES.items()])
 

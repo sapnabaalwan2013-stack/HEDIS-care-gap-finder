@@ -13,7 +13,7 @@ import math
 import pandas as pd
 
 from data_cleaning import MEASUREMENT_YEAR
-from measures import CLOSED, EXCLUDED, MEASURES, OPEN
+from measures import CLOSED, EXCLUDED, MEASURES, NOT_ENROLLED, OPEN
 
 UNATTRIBUTED = "Unattributed"
 DEFAULT_TARGET = 70
@@ -68,6 +68,7 @@ def provider_scorecard(attributed):
                      "Members with open gaps": g.loc[g["Status"] == OPEN, "MemberKey"].nunique(),
                      "Open gaps": open_, "Closed": closed,
                      "Excluded": int((g["Status"] == EXCLUDED).sum()),
+                     "Not eligible: enrollment": int((g["Status"] == NOT_ENROLLED).sum()),
                      "Compliance rate": closed / (closed + open_) if closed + open_ else None})
     return pd.DataFrame(rows).sort_values("Open gaps", ascending=False).reset_index(drop=True)
 

@@ -160,3 +160,122 @@ MemberKey,Measure,Expected status,Reason must contain,What it tests
 99800000015,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
 99800000015,COL-E,Open gap,No colorectal cancer screening,Nothing on file
 99800000015,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000016,GSD,Closed,6.5% on 2025-05-05,A 30-day coverage gap in 2025 is allowed (max 45)
+99800000016,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000016,EED,Open gap,No eye exam on file,Nothing on file
+99800000016,KED,Open gap,No eGFR or uACR,Nothing on file
+99800000016,BCS-E,Open gap,No mammogram,30-day gap allowed for BCS-E too
+99800000016,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000016,CCS-E,Open gap,No cervical cancer screening,Nothing on file
+99800000017,GSD,Not eligible: enrollment,Coverage gap of 60 days in 2025,60-day gap in 2025 exceeds 45 days
+99800000017,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000017,EED,Not eligible: enrollment,Coverage gap of 60 days in 2025,60-day gap in 2025 exceeds 45 days
+99800000017,KED,Not eligible: enrollment,Coverage gap of 60 days in 2025,60-day gap in 2025 exceeds 45 days
+99800000017,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000017,COL-E,Not eligible: enrollment,Coverage gap of 60 days in 2025,60-day gap in 2025 exceeds 45 days
+99800000017,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000018,GSD,Not eligible: enrollment,2 coverage gaps in 2025,Two 10-day gaps in 2025: only one gap allowed per year
+99800000018,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000018,EED,Not eligible: enrollment,2 coverage gaps in 2025,Two 10-day gaps in 2025: only one gap allowed per year
+99800000018,KED,Not eligible: enrollment,2 coverage gaps in 2025,Two 10-day gaps in 2025: only one gap allowed per year
+99800000018,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000018,COL-E,Not eligible: enrollment,2 coverage gaps in 2025,Two 10-day gaps in 2025: only one gap allowed per year
+99800000018,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000019,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000019,CBP,Not eligible: enrollment,Not enrolled on 12/31/2025,Coverage ended 12/15/2025: must be enrolled on the anchor date
+99800000019,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000019,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000019,BCS-E,Not eligible: enrollment,Not enrolled on 12/31/2025,Coverage ended 12/15/2025: must be enrolled on the anchor date
+99800000019,COL-E,Not eligible: enrollment,Not enrolled on 12/31/2025,Coverage ended 12/15/2025: must be enrolled on the anchor date
+99800000019,CCS-E,Not eligible: enrollment,Not enrolled on 12/31/2025,Coverage ended 12/15/2025: must be enrolled on the anchor date
+99800000020,GSD,Closed,7% on 2025-05-05,A 2024 gap doesn't matter for GSD (window is 2025 only)
+99800000020,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000020,EED,Open gap,No eye exam on file,Nothing on file
+99800000020,KED,Open gap,No eGFR or uACR,Nothing on file
+99800000020,BCS-E,Not eligible: enrollment,Coverage gap of 92 days in 2024,92-day gap in 2024 fails measures whose window includes 2024
+99800000020,COL-E,Not eligible: enrollment,Coverage gap of 92 days in 2024,92-day gap in 2024 fails measures whose window includes 2024
+99800000020,CCS-E,Not eligible: enrollment,Coverage gap of 92 days in 2024,92-day gap in 2024 fails measures whose window includes 2024
+99800000021,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000021,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000021,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000021,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000021,BCS-E,Not eligible: enrollment,61 days in Oct-Dec 2023,61-day gap in Oct-Nov 2023 fails BCS-E (window starts 10/1/2023)
+99800000021,COL-E,Closed,Colonoscopy on 2019-01-01,"COL-E window is 2024-2025, so a 2023 gap doesn't matter"
+99800000021,CCS-E,Not eligible: enrollment,61 days in 2023,CCS-E window starts 1/1/2023
+99800000022,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000022,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000022,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000022,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000022,BCS-E,Not eligible: enrollment,No enrollment record,On the roster but no coverage span at all
+99800000022,COL-E,Not eligible: enrollment,No enrollment record,On the roster but no coverage span at all
+99800000022,CCS-E,Not eligible: enrollment,No enrollment record,On the roster but no coverage span at all
+99800000023,GSD,Not eligible: enrollment,Enrolled only from 2025-03-01,Joined 3/1/2025: not enrolled for the whole window
+99800000023,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000023,EED,Not eligible: enrollment,Enrolled only from 2025-03-01,Joined 3/1/2025: not enrolled for the whole window
+99800000023,KED,Not eligible: enrollment,Enrolled only from 2025-03-01,Joined 3/1/2025: not enrolled for the whole window
+99800000023,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000023,COL-E,Not eligible: enrollment,Enrolled only from 2025-03-01,Joined 3/1/2025: not enrolled for the whole window
+99800000023,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000024,GSD,Not eligible,,CBP: only one hypertension diagnosis date (needs two)
+99800000024,CBP,Not eligible,,CBP: only one hypertension diagnosis date (needs two)
+99800000024,EED,Not eligible,,CBP: only one hypertension diagnosis date (needs two)
+99800000024,KED,Not eligible,,CBP: only one hypertension diagnosis date (needs two)
+99800000024,BCS-E,Not eligible,,CBP: only one hypertension diagnosis date (needs two)
+99800000024,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000024,CCS-E,Not eligible,,CBP: only one hypertension diagnosis date (needs two)
+99800000025,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000025,CBP,Open gap,on or after the 2nd hypertension diagnosis,"Only BP (3/1) is before the 2nd diagnosis (4/10), so it doesn't count"
+99800000025,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000025,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000025,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000025,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000025,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000026,GSD,Open gap,No HbA1c in 2025,Nothing on file
+99800000026,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000026,EED,Excluded,Bilateral eye enucleation,Two enucleations (65103) 428 days apart count as bilateral
+99800000026,KED,Open gap,No eGFR or uACR,Nothing on file
+99800000026,BCS-E,Open gap,No mammogram,Nothing on file
+99800000026,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000026,CCS-E,Open gap,No cervical cancer screening,Nothing on file
+99800000027,GSD,Open gap,No HbA1c in 2025,Nothing on file
+99800000027,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000027,EED,Open gap,No eye exam on file,One enucleation is not an exclusion
+99800000027,KED,Open gap,No eGFR or uACR,Nothing on file
+99800000027,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000027,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000027,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000028,GSD,Open gap,No HbA1c in 2025,Nothing on file
+99800000028,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000028,EED,Open gap,No eye exam on file,Nothing on file
+99800000028,KED,Excluded,ESRD/dialysis (90935),Dialysis procedure code 90935 excludes from KED
+99800000028,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000028,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000028,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000029,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000029,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000029,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000029,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000029,BCS-E,Excluded,Right and left mastectomy,Z90.11 + Z90.12 together count as bilateral
+99800000029,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000029,CCS-E,Open gap,No cervical cancer screening,Nothing on file
+99800000030,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000030,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000030,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000030,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000030,BCS-E,Open gap,No mammogram,A left mastectomy alone is not an exclusion
+99800000030,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000030,CCS-E,Open gap,No cervical cancer screening,Nothing on file
+99800000031,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000031,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000031,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000031,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000031,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000031,COL-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000031,CCS-E,Excluded,Q51.5,Cervical agenesis (Q51.5) excludes from CCS-E
+99800000032,GSD,Closed,Last GMI 7.2% on 2025-09-09,Most recent glycemic status is a GMI of 7.2 (after an 8.5 HbA1c)
+99800000032,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000032,EED,Open gap,No eye exam on file,Nothing on file
+99800000032,KED,Open gap,No eGFR or uACR,Nothing on file
+99800000032,BCS-E,Open gap,No mammogram,Nothing on file
+99800000032,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000032,CCS-E,Open gap,No cervical cancer screening,Nothing on file

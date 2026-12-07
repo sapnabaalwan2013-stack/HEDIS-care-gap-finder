@@ -21,7 +21,8 @@ NOT_ELIGIBLE = "Not eligible"
 
 
 def load_fixture():
-    return load_all(TEST_DIR, members_file="rule_test_members.csv", extract_file="rule_test_extract.csv")
+    return load_all(TEST_DIR, members_file="rule_test_members.csv", extract_file="rule_test_extract.csv",
+                    supplement_files=(), enrollment_file="rule_test_enrollment.csv")
 
 
 def run_rule_tests():

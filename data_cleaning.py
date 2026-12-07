@@ -9,7 +9,7 @@ changed - the dashboard shows this log on its "Data quality" tab.
 """
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -84,9 +84,9 @@ class QualityLog:
                                                  "Detail", "Action taken"])
 
 
-REJECTED_COLUMNS = ["Category", "Reason", "MemberKey", "SourceTrackingNumber", "DOS (as received)",
-                    "Measure Identifier", "CPTPx", "ICD10DxPri", "LOINC code", "Data Source",
-                    "Patient Name"]
+REJECTED_COLUMNS = ["Category", "Reason", "File", "MemberKey", "SourceTrackingNumber",
+                    "DOS (as received)", "Measure Identifier", "CPTPx", "ICD10DxPri", "LOINC code",
+                    "Data Source", "Patient Name"]
 
 
 class RejectedRows:
@@ -98,6 +98,7 @@ class RejectedRows:
 
     def add(self, category, reason, raw_row):
         self.items.append({"Category": category, "Reason": reason,
+                           "File": raw_row.get("Source file", ""),
                            "MemberKey": raw_row["MemberKey"],
                            "SourceTrackingNumber": raw_row["SourceTrackingNumber"],
                            "DOS (as received)": raw_row["DOS"],
@@ -109,8 +110,67 @@ class RejectedRows:
         self.log.add(f"Row rejected: {category.lower()}", raw_row["MemberKey"],
                      raw_row["SourceTrackingNumber"], detail=reason, action="Row dropped")
 
+    def add_enrollment(self, category, reason, raw_row, file_name):
+        """A rejected coverage span from the enrollment file."""
+        self.items.append({"Category": category, "Reason": reason, "File": file_name,
+                           "MemberKey": raw_row["MemberKey"], "SourceTrackingNumber": "",
+                           "DOS (as received)": f"{raw_row['Coverage Start']} to {raw_row['Coverage End'] or '(open)'}",
+                           "Measure Identifier": "Enrollment span", "CPTPx": "", "ICD10DxPri": "",
+                           "LOINC code": "", "Data Source": "Enrollment file", "Patient Name": ""})
+        self.log.add(f"Enrollment span rejected: {category.lower()}", raw_row["MemberKey"], "",
+                     detail=reason, action="Span dropped")
+
     def to_frame(self):
         return pd.DataFrame(self.items, columns=REJECTED_COLUMNS)
+
+
+def load_enrollment(path, members, log, rejected):
+    """Coverage spans per member, cleaned and merged.
+    Returns {MemberKey: [(start, end_or_None), ...]} sorted, with overlapping or touching spans
+    merged. A blank Coverage End means 'still enrolled'."""
+    raw = pd.read_csv(path, dtype=str, keep_default_na=False)
+    known = set(members["MemberKey"])
+    spans = {}
+    for _, r in raw.iterrows():
+        key = r["MemberKey"].strip()
+        if key not in known:
+            rejected.add_enrollment(UNKNOWN_MEMBER, f"MemberKey {key} is not on the member roster", r, path.name)
+            continue
+        start = parse_date(r["Coverage Start"])
+        end = parse_date(r["Coverage End"]) if r["Coverage End"].strip() else None
+        if start is None:
+            rejected.add_enrollment(MISSING_VALUE if not r["Coverage Start"].strip() else BAD_DATE,
+                                    f"Coverage start '{r['Coverage Start']}' is missing or not a date",
+                                    r, path.name)
+            continue
+        if r["Coverage End"].strip() and end is None:
+            rejected.add_enrollment(BAD_DATE, f"Coverage end '{r['Coverage End']}' is not a date", r, path.name)
+            continue
+        if end is not None and end < start:
+            rejected.add_enrollment(BAD_DATE, f"Coverage ends ({end}) before it starts ({start})", r, path.name)
+            continue
+        if r.get("Medical Benefit", "Y").strip().upper() != "Y":
+            rejected.add_enrollment(MISSING_VALUE, "No medical benefit on this span", r, path.name)
+            continue
+        spans.setdefault(key, []).append((start, end))
+    merged = {}
+    for key, lst in spans.items():
+        lst.sort(key=lambda x: x[0])
+        out = [list(lst[0])]
+        for start, end in lst[1:]:
+            last = out[-1]
+            if last[1] is None or start <= last[1] + timedelta(days=1):   # overlap or touching
+                if last[1] is not None and start <= last[1]:
+                    log.add("Overlapping enrollment spans", key, detail=f"{start} overlaps span ending {last[1]}",
+                            action="Spans merged")
+                last[1] = None if (last[1] is None or end is None) else max(last[1], end)
+            else:
+                out.append([start, end])
+        merged[key] = [tuple(x) for x in out]
+    for key in known - set(merged):
+        log.add("No enrollment record", key, detail="Member is on the roster but has no coverage span",
+                action="Fails continuous enrollment for every measure")
+    return merged
 
 
 def load_members(path, log):
@@ -134,13 +194,19 @@ def load_members(path, log):
     return members
 
 
-def load_clinical(path, members, log, rejected):
-    raw = pd.read_csv(path, dtype=str, keep_default_na=False)
-    if "Data Source" not in raw.columns:          # older extracts without lineage
-        raw["Data Source"] = "Unknown"
+def load_clinical(paths, members, log, rejected):
+    """paths: the main extract plus any supplement files (same column layout)."""
+    frames = []
+    for path in paths:
+        f = pd.read_csv(path, dtype=str, keep_default_na=False)
+        if "Data Source" not in f.columns:          # older extracts without lineage
+            f["Data Source"] = "Unknown"
+        f["Source file"] = Path(path).name
+        frames.append(f)
+    raw = pd.concat(frames, ignore_index=True)
 
-    # 1) Exact duplicate rows
-    dup_mask = raw.duplicated(keep="first")
+    # 1) Exact duplicate rows (identical in every column of the extract)
+    dup_mask = raw.drop(columns=["Source file"]).duplicated(keep="first")
     for _, r in raw[dup_mask].iterrows():
         rejected.add(DUPLICATE, "Identical row received more than once (first copy kept)", r)
     raw = raw[~dup_mask]
@@ -245,10 +311,24 @@ def load_clinical(path, members, log, rejected):
     return clinical.sort_values(["MemberKey", "DOS"]).reset_index(drop=True)
 
 
-def load_all(data_dir=DATA_DIR, members_file="members.csv", extract_file="clinical_extract.csv"):
-    """Returns (members, clinical, quality_log, rejected_rows) as DataFrames."""
+SUPPLEMENT_FILES = ["hypertension_followup_visits.csv"]   # added Dec 2026 (see generate_data.py)
+
+
+def load_all(data_dir=DATA_DIR, members_file="members.csv", extract_file="clinical_extract.csv",
+             supplement_files=SUPPLEMENT_FILES, enrollment_file="enrollment.csv"):
+    """Returns (members, clinical, quality_log, rejected_rows) as DataFrames.
+
+    members["Coverage"] holds each member's merged enrollment spans, or None for every member
+    when there is no enrollment file (continuous enrollment is then shown as 'Not checked')."""
+    data_dir = Path(data_dir)
     log = QualityLog()
     rejected = RejectedRows(log)
-    members = load_members(Path(data_dir) / members_file, log)
-    clinical = load_clinical(Path(data_dir) / extract_file, members, log, rejected)
+    members = load_members(data_dir / members_file, log)
+    paths = [data_dir / extract_file] + [data_dir / f for f in supplement_files if (data_dir / f).exists()]
+    clinical = load_clinical(paths, members, log, rejected)
+    if enrollment_file and (data_dir / enrollment_file).exists():
+        coverage = load_enrollment(data_dir / enrollment_file, members, log, rejected)
+        members["Coverage"] = [coverage.get(k, []) for k in members["MemberKey"]]
+    else:
+        members["Coverage"] = None
     return members, clinical, log.to_frame(), rejected.to_frame()

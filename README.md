@@ -62,13 +62,16 @@ data/clinical_extract.csv   (28 CDI columns + Data Source: Claims /      ┘  (n
 | `generate_data.py` | How the fake, deliberately messy data was made (fixed seed), including the data-source rules. **The dataset is frozen:** it refuses to overwrite `data/` unless run with `--force`. |
 | `data/members.csv` | The member roster: ID, name, date of birth, gender (408 members). |
 | `data/clinical_extract.csv` | One row per clinical service (2,332 rows): the 28 columns from the spec's "Inbound Extract" sheet **plus `Data Source`** (Claims, Lab feed or EHR/chart). |
+| `data/enrollment.csv` | *(added Dec 2026)* Coverage spans (start, end, medical benefit) for **continuous enrollment**: 475 spans, 400 members. |
+| `data/hypertension_followup_visits.csv` | *(added Dec 2026)* A second hypertension visit for 117 members, same layout as the extract, so the NCQA two-visit CBP rule can be met. |
+| `docs/NCQA_MY2025_RULES.md` | The **NCQA MY 2025 rules review**: 57 rules, each with a cited source, the code's behavior, and Match / Mismatch / Unverified. |
 | `data_cleaning.py` | Reads both files, fixes what can be fixed, **rejects** rows it can't use (with the reason), and records every issue in a data-quality log. |
 | `measures.py` | The HEDIS rules. One function per measure returns *Open gap / Closed / Excluded*, a reason, an evidence date, and an **audit trail**: every check made, with the data found and Pass/Fail. |
 | `business.py` | Business view arithmetic: provider attribution, gaps to goal, provider scorecard, priority score. |
 | `rule_tests.py` | Runs the hand-built test members in `test_data/` through the measure engine and compares every result with its expected answer. |
 | `test_data/` | **Test members, clearly labeled.** `TEST_MEMBERS.csv` is the registry of every test member (where it lives, what it tests); `expected_results.csv` holds the hand-worked answers. See `test_data/README.md`. |
 | `app.py` | The Streamlit dashboard. |
-| `test_measures.py` | All automated checks: the 161 rule tests, explanations, rejected records, the frozen dataset, and the business arithmetic. `--explain` prints step-by-step explanations for 3 members per measure. |
+| `test_measures.py` | All automated checks: the 280 rule tests, explanations, rejected records, the frozen dataset, and the business arithmetic. `--explain` prints step-by-step explanations for 3 members per measure. |
 | `requirements.txt` | Python packages for Streamlit Community Cloud to install. |
 | `screenshots/` | Images used in this README. |
 
@@ -77,7 +80,7 @@ data/clinical_extract.csv   (28 CDI columns + Data Source: Claims /      ┘  (n
 - **Clickable compliance tiles:** rate per measure. Click the 🔴 open, 🟢 closed or ⚪ excluded count under any tile to drill into that list of members.
 - **Drill-down:** choose a measure and a status (Open gap, Closed, Excluded, All), plus name or ID search. Excluded members show the **exclusion reason and evidence date**. Long reasons are shown in full.
 - **BCS-E reporting groups:** when BCS-E is selected, rates for NCQA's **42–51, 52–74 and total** groups.
-- **Explain this result:** click any row to see a step-by-step checklist of how the result was decided: each denominator check (enrollment, age, sex, diagnosis), each exclusion check and the numerator evidence, with the actual codes, values, dates and source row IDs, and ✅ Pass / ❌ Fail for each step. A "Source rows" panel lists every raw row for the member.
+- **Explain this result:** click any row to see a step-by-step checklist of how the result was decided: each denominator check (age, sex, diagnosis, **continuous enrollment** with the coverage spans and gaps), each exclusion check and the numerator evidence, with the actual codes, values, dates and source row IDs, and ✅ Pass / ❌ Fail for each step. A "Source rows" panel lists every raw row for the member.
 - **Download outreach list:** CSV of open gaps for the selected measure (and search), sorted by PCP.
 - **Member detail:** demographics, status on every measure (click a row to explain it), every clinical row on file (with a flag for rows inside 2025), and that member's data-quality notes.
 - **Measure rules:** a quick reference table inside the app.
@@ -105,13 +108,15 @@ data/clinical_extract.csv   (28 CDI columns + Data Source: Claims /      ┘  (n
 - **Data lineage:** every row carries a `Data Source` (Claims, Lab feed, EHR/chart), counted by source
   and evidence type, with the assignment rules shown. *Explain this result* names the source of every
   piece of evidence, e.g. "E11.9 on 2025-01-15 (EHR-0000001 · Claims)".
-- **Rule tests:** the pass/fail table for 23 hand-built test members × 7 measures (161 checks), with
+- **Rule tests:** the pass/fail table for 40 hand-built test members × 7 measures (280 checks), with
   coverage by measure. The same check runs in `python test_measures.py`.
 - **Rejected records:** every row dropped while loading, kept in full with its category and reason
   (bad date, missing value, unknown code, duplicate, unknown member), downloadable.
 - **Data quality log:** every fix, including those that kept the row (e.g. a date format converted).
 
 ![Rule tests](screenshots/9_tech_rule_tests.png)
+
+![Not eligible: enrollment](screenshots/11_not_eligible_enrollment.png)
 
 ### How "Explain this result" stays trustworthy
 
@@ -127,6 +132,9 @@ Excluded means an exclusion step failed and the numerator was skipped.
 | ❌ Fail | Stops here: not eligible, excluded, or requirement not met |
 | ⏭️ Not evaluated | Skipped because an earlier step already decided the result (e.g. excluded) |
 | ⚠️ Not checked | NCQA has this check, but the extract doesn't carry the data (shown, never silently skipped) |
+
+**Statuses:** 🔴 Open gap · 🟢 Closed · ⚪ Excluded (hospice, mastectomy, ESRD…) · ⚫ **Not eligible: enrollment**
+(passes age and diagnosis but fails continuous enrollment: kept separate from exclusions, and outside the rate).
 
 ## 3. Data structure
 
@@ -179,6 +187,7 @@ overwrite it without `--force`. A test confirms the size (408 members, 2,332 row
 | v1 (Dec 3) | 404 | 2,316 | 2,296 | Original data |
 | v2 (Dec 7) | 408 | 2,332 | 2,312 | +4 test members (99900000005–08) with 16 rows; no existing row changed |
 | v3 (Dec 7) | 408 | 2,332 | 2,305 | `Data Source` column added (no other value changed); 7 rows with the invalid code `I1O` are now **rejected** instead of kept with a warning (no measure result changed) |
+| v4 (Dec 7, approved) | 408 | 2,332 + 117 | 2,422 | Two **new files** (existing files untouched): `enrollment.csv` (coverage spans) and `hypertension_followup_visits.csv` (2nd hypertension visit for 117 members). Built by `python generate_data.py --add-supplements`, which never overwrites. 8 enrollment spans that end before they start are rejected |
 
 ### The mess that's built in on purpose, and how it's handled
 
@@ -207,20 +216,28 @@ last day of the year, age is simply 2025 minus birth year. Someone born 12/31/19
 Sources: the spec's **Technical Data Mapping** sheet for codes and look-backs. Where the
 spec is silent, **NCQA HEDIS MY2025** conventions are used (marked "NCQA:" in `measures.py`).
 
+A full rule-by-rule comparison with public NCQA MY 2025 sources is in
+[`docs/NCQA_MY2025_RULES.md`](docs/NCQA_MY2025_RULES.md) (37 match, 6 mismatch, 14 unverified).
+
+**Continuous enrollment (every measure):** no more than one coverage gap of up to 45 days in each
+calendar year of the measure's window, and enrolled on 12/31/2025. Windows: GSD, CBP, EED, KED = 2025;
+COL-E = 2024–2025; BCS-E = 10/1/2023–12/31/2025; CCS-E = 2023–2025. (CBP, EED, KED and CCS-E windows
+are unverified; see the rules file.) Members who fail are **Not eligible: enrollment**.
+
 **Universal exclusion (all 7 measures):** hospice (CPT 99377) or palliative care
 (ICD-10 Z51.5) during 2025. The NCQA exclusion for ages 66+ with frailty *and* advanced
-illness is shown as ⚠️ *Not checked* (it needs claims data). **Compliance rate** = Closed ÷ (Closed + Open); excluded
-members leave the denominator.
+illness is shown as ⚠️ *Not checked* (it needs claims data). **Compliance rate** = Closed ÷ (Closed + Open);
+excluded and not-enrolled members leave the denominator.
 
 | Measure | Denominator (age on 12/31/2025) | Gap is **closed** when… | Measure exclusion |
 |---|---|---|---|
-| **GSD**: Glycemic Status < 8% | 18–75 with a diabetes dx (E10/E11/E13) in 2024–2025 | The **most recent** 2025 HbA1c is **< 8.0%**. Several on that day: use the lowest. No value: use the CPT II code (3044F or 3051F = controlled). Test with no result: **not** controlled. | – |
-| **CBP**: Controlling High BP | 18–85 with hypertension dx (I10) from 1/1/2024 to 6/30/2025 | The **most recent** 2025 date with both a systolic and a diastolic reading is **< 140/90**. Several readings that day: lowest systolic and lowest diastolic. CPT II codes (3074F–3080F) are used if values are missing. | ESRD or dialysis (N18.6, Z99.2) or kidney transplant (Z94.0), any time through 12/31/2025 (NCQA) |
-| **EED**: Eye Exam (diabetes) | 18–75 with diabetes | Eye exam in 2025 (92002, 2022F, 2023F, 92137, 92229, 3072F), **or** an exam without retinopathy (2023F) in 2024 | Blindness is **not** an exclusion (spec) |
-| **KED**: Kidney Health (diabetes) | 18–85 with diabetes | **Both** in 2025: eGFR (80047) **and** uACR, which is LOINC 9318-7, or urine albumin 82043 plus urine creatinine 82570 **no more than 4 days apart** | ESRD or dialysis (N18.6, Z99.2), any time through 12/31/2025 (NCQA) |
-| **BCS-E**: Breast Cancer Screening | Women **42–74** (NCQA MY2025), reported as **42–51, 52–74 and total** | Mammogram (77061; NCQA codes 77065–77067 also accepted) from **10/1/2023 to 12/31/2025** | Bilateral mastectomy (Z90.13, 0HTV0ZZ, SNOMED 22418005) |
+| **GSD**: Glycemic Status < 8% | 18–75 with a diabetes dx (E10/E11/E13) in 2024–2025 | The **most recent** 2025 HbA1c **or GMI** is **< 8.0%**. Several on that day: use the lowest. No value: use the CPT II code (3044F or 3051F = controlled). Test with no result: **not** controlled. | – |
+| **CBP**: Controlling High BP | 18–85 with hypertension dx (I10) on **two different dates** from 1/1/2024 to 6/30/2025 | The **most recent** 2025 date, **on or after the 2nd diagnosis**, with both a systolic and a diastolic reading is **< 140/90**. Several readings that day: lowest systolic and lowest diastolic. CPT II codes (3074F–3080F) are used if values are missing. | ESRD or dialysis (N18.5, N18.6, Z99.2, dialysis CPT/HCPCS) or kidney transplant (Z94.0), any time through 12/31/2025 (NCQA) |
+| **EED**: Eye Exam (diabetes) | 18–75 with diabetes | Eye exam in 2025 (92002, 2022F, 2023F, 92137, 92229, 3072F), **or** an exam without retinopathy (2023F) in 2024 | Bilateral eye enucleation (two enucleations 14+ days apart; new in MY2025). Blindness is **not** an exclusion |
+| **KED**: Kidney Health (diabetes) | 18–85 with diabetes | **Both** in 2025: eGFR (80047) **and** uACR, which is LOINC 9318-7, or urine albumin 82043 plus urine creatinine 82570 **no more than 4 days apart** | ESRD or dialysis (N18.5, N18.6, Z99.2, dialysis CPT/HCPCS), any time through 12/31/2025 (NCQA) |
+| **BCS-E**: Breast Cancer Screening | Women **42–74** (NCQA MY2025), reported as **42–51, 52–74 and total** | Mammogram (77061; NCQA codes 77065–77067 also accepted) from **10/1/2023 to 12/31/2025** | Bilateral mastectomy (Z90.13, 0HTV0ZZ, SNOMED 22418005), or right **and** left (Z90.11 + Z90.12) |
 | **COL-E**: Colorectal Cancer Screening | 45–75 | FOBT (82270) **in 2025**, Cologuard (81528) **2023–25**, flexible sigmoidoscopy (45330) or CT colonography (74261) **2021–25**, or colonoscopy (44388, 45378) **2016–25** | Colorectal cancer (C18–C20, Z85.038/.048) or total colectomy (SNOMED 119771000119101) |
-| **CCS-E**: Cervical Cancer Screening | Women 21–64 | Pap/cytology (88141) **2023–25**, done at age ≥ 21, **or** HPV test (87624) **2021–25**, done at age ≥ 30 | Hysterectomy with no residual cervix (51925, 57530, Z90.710) |
+| **CCS-E**: Cervical Cancer Screening | Women 21–64 | Pap/cytology (88141) **2023–25**, done at age ≥ 21, **or** HPV test (87624) **2021–25**, done at age ≥ 30 | Hysterectomy with no residual cervix (51925, 57530, Z90.710) or cervical agenesis (Q51.5) |
 
 ### BCS-E: why 42–74 and not the spec's 40–74
 
@@ -246,34 +263,37 @@ hypertension denominator.)
 
 This is a portfolio project, not a certified HEDIS engine. Known simplifications:
 
-- **Denominators use diagnosis codes only.** NCQA also identifies diabetics from pharmacy
-  claims (insulin, oral hypoglycemics) and requires two outpatient HTN visits for CBP.
-  This version uses one diagnosis in the window.
-- **Not modelled:** continuous-enrollment rules (the roster counts as enrolled), the
-  frailty/advanced-illness exclusions for ages 66+ (shown as ⚠️ *Not checked*), the institutional
-  SNP and long-term care exclusions, the death exclusion, and CBP's pregnancy and nephrectomy
-  exclusions. None of these are in the extract.
+- **Diabetes uses one diagnosis code.** NCQA also identifies diabetics from pharmacy claims, and
+  proposed two diagnoses for MY2025 (final text unverified, so not applied). CBP's two-visit rule
+  **is** applied, using any row with I10 as a visit.
+- **Not modelled:** the frailty/advanced-illness exclusions for ages 66+ (shown as ⚠️ *Not checked*),
+  the institutional SNP and long-term care exclusions, the death exclusion, and CBP's pregnancy and
+  nephrectomy exclusions. None of these are in the extract.
 - **CBP** doesn't remove readings taken in acute inpatient or ED settings, or on the day of
   a procedure, because the extract has no place-of-service column.
 - **GSD** reports the "< 8%" rate only (not the "> 9% poor control" inverse rate).
-- **Bilateral mastectomy** via two unilateral mastectomies, or CPT 19180 with modifier 50,
-  isn't detected because the extract has no modifier column.
+- **Mastectomy** with CPT 19180 plus modifier 50 isn't detected (no modifier column); right + left
+  history codes (Z90.11 + Z90.12) are.
 - **Gender** from the roster stands in for NCQA's "administrative gender / sex at birth".
 
 ## 5. Hand checks and rule tests (verifying the logic)
 
-**Rule tests.** 23 hand-built test members live in `test_data/` (registry: `test_data/TEST_MEMBERS.csv`).
+**Rule tests.** 40 hand-built test members live in `test_data/` (registry: `test_data/TEST_MEMBERS.csv`).
 Each was designed to test one rule or edge case, and its expected result for **every** measure,
-including "Not eligible", was worked out by hand: 161 checks, with every measure covering
-Closed, Open and Excluded cases. They include boundary cases such as a mammogram the day before
+including "Not eligible" and "Not eligible: enrollment", was worked out by hand: 280 checks, with
+every measure covering Closed, Open and Excluded cases. Enrollment cases: an allowed 30-day gap, a
+60-day gap, two gaps in one year, leaving the plan on 12/15, a gap in 2024 only (fails BCS-E, COL-E
+and CCS-E but not GSD), a gap in Oct–Nov 2023, no enrollment record, and joining in March 2025. They include boundary cases such as a mammogram the day before
 the look-back, albumin and creatinine exactly 4 days apart, a Pap at age 19, a hypertension
 diagnosis after June 30, a 76-year-old diabetic (out of GSD and EED, still in KED), and CPT II
-codes with no values. Members `99900000001`–`08` also live in the main dataset; `99800000001`–`15`
+codes with no values. Members `99900000001`–`08` also live in the main dataset; `99800000001`–`32`
 exist only in `test_data/` and never affect the dashboard's counts.
 
-To show the tests can fail, three rules were broken on purpose; each was caught by the test member
-built for it: BCS-E back to 40–74 (Lucia Romero), ESRD exclusion removed (Peter Novak), and the KED
-pairing window widened to 7 days (Grace Okafor).
+To show the tests can fail, rules were broken on purpose; each break was caught by the test member
+built for it: BCS-E back to 40–74 (Lucia Romero), ESRD exclusion removed (Peter Novak), KED pairing
+window widened to 7 days (Grace Okafor), enrollment check switched off (24 checks fail), the 45-day
+limit raised to 90, CBP back to one diagnosis, readings before the 2nd diagnosis allowed, GMI not
+accepted, the enucleation 14-day rule dropped, and dialysis codes removed.
 
 The 8 members embedded in the main dataset, worked by hand:
 

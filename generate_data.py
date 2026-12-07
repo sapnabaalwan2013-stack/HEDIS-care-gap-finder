@@ -430,6 +430,128 @@ def add_extra_mess(w, rng, members, first_row):
     w.add(m, date(2025, 8, 8), "BP Diastolic", cpt="3079F", dbp=88)
 
 
+# ---------------------------------------------------------------------------
+# DECEMBER 2026 SUPPLEMENTS (added with approval; the original files stay frozen)
+#   data/enrollment.csv                    - coverage spans, for continuous enrollment
+#   data/hypertension_followup_visits.csv  - a 2nd hypertension visit for most hypertensive
+#                                            members (NCQA CBP needs two diagnosis visits)
+# Both are built deterministically from the frozen files; neither overwrites an existing file.
+# ---------------------------------------------------------------------------
+ENROLLMENT_COLUMNS = ["MemberKey", "Coverage Start", "Coverage End", "Medical Benefit"]
+FOLLOWUP_FILE = "hypertension_followup_visits.csv"
+ENROLLMENT_FILE = "enrollment.csv"
+
+
+def _bucket(key, salt=""):
+    """Stable 0-99 number per member, so the supplements never change between runs."""
+    return int(hashlib.md5((salt + key).encode()).hexdigest(), 16) % 100
+
+
+def build_enrollment(roster):
+    """Coverage spans. End blank = still enrolled. About 1 in 5 random members get an
+    enrollment wrinkle; hand-check members (999...) are always continuously enrolled."""
+    D, f = date, (lambda d: d.strftime("%m/%d/%Y"))
+    rows = []
+    add = lambda key, start, end="": rows.append({"MemberKey": key, "Coverage Start": start,
+                                                  "Coverage End": end, "Medical Benefit": "Y"})
+    for m in roster:
+        key = m["MemberKey"]
+        b = _bucket(key, "enroll")
+        start = f(D(2016 + _bucket(key, "start") % 7, 1, 1))     # coverage began 2016-2022
+        if key.startswith("999") or b >= 20:
+            add(key, start)                                        # continuous
+        elif b < 2:
+            continue                                               # no enrollment record at all
+        elif b < 5:   # one ALLOWED gap in 2025 (21-40 days)
+            g0 = D(2025, 3, 1) + timedelta(days=_bucket(key, "g") * 2)
+            add(key, start, f(g0 - timedelta(days=1)))
+            add(key, f(g0 + timedelta(days=21 + _bucket(key, "len") % 20)))
+        elif b < 8:   # one gap of 60-90 days in 2025 -> fails every measure
+            g0 = D(2025, 4, 1)
+            add(key, start, f(g0 - timedelta(days=1)))
+            add(key, f(g0 + timedelta(days=60 + _bucket(key, "len") % 31)))
+        elif b < 10:  # two short gaps in 2025 -> fails (only one gap allowed per year)
+            add(key, start, "02/28/2025"); add(key, "03/21/2025", "08/31/2025"); add(key, "09/16/2025")
+        elif b < 12:  # left the plan before the anchor date
+            add(key, start, "12/15/2025")
+        elif b < 14:  # new member, joined mid-2025
+            add(key, "03/01/2025")
+        elif b < 17:  # gap of 90 days in 2024 only -> passes 2025-only windows, fails COL-E/BCS-E/CCS-E
+            add(key, start, "05/31/2024"); add(key, "08/30/2024")
+        elif b < 18:  # 66-day gap in Oct-Dec 2023 -> fails BCS-E and CCS-E
+            add(key, start, "10/14/2023"); add(key, "12/20/2023")
+        elif b < 19:  # messy: two overlapping spans (should be merged)
+            add(key, start, "06/30/2025"); add(key, "06/01/2025")
+        else:         # messy: a span whose end is before its start, plus a valid span
+            add(key, "07/01/2024", "01/31/2024"); add(key, start)
+    return rows
+
+
+def build_hypertension_followups(extract_rows):
+    """A second office visit with I10 for ~85% of members who have exactly one valid I10
+    diagnosis date between 1/1/2024 and 6/30/2025. The new date is between 1/1/2024 and
+    6/30/2025 and differs from the first; some fall AFTER the member's BP readings."""
+    def parse(d):
+        try:
+            mm, dd, yy = (int(x) for x in d.split("/"))
+            return date(yy, mm, dd)
+        except ValueError:
+            try:
+                return date.fromisoformat(d)
+            except ValueError:
+                return None
+    first = {}
+    template = {}
+    for r in extract_rows:
+        if r["ICD10DxPri"].strip().upper().replace(".", "") != "I10":
+            continue
+        d = parse(r["DOS"])
+        if d and date(2024, 1, 1) <= d <= date(2025, 6, 30):
+            first.setdefault(r["MemberKey"], set()).add(d)
+            template[r["MemberKey"]] = r
+    out, n = [], 0
+    window_days = (date(2025, 6, 30) - date(2024, 1, 1)).days
+    fixed = {"99900000002": date(2025, 1, 8), "99900000004": date(2025, 3, 3),
+             "99900000008": date(2025, 2, 14)}      # hand-check members: chosen by hand
+    for key in sorted(first):
+        if len(first[key]) != 1 or (not key.startswith("999") and _bucket(key, "htn2") >= 85):
+            continue
+        d = fixed.get(key) or date(2024, 1, 1) + timedelta(days=_bucket(key, "htnd") * window_days // 100)
+        if d in first[key]:
+            d += timedelta(days=7)
+        n += 1
+        t = template[key]
+        row = {c: "" for c in EXTRACT_COLUMNS}
+        row.update({"MemberKey": key, "Patient Name": t["Patient Name"],
+                    "Patient Date of Birth": t["Patient Date of Birth"],
+                    "SourceTrackingNumber": f"SUP-{n:06d}", "DOS": d.strftime("%m/%d/%Y"),
+                    "CPTPx": "99213", "RxProviderFlag": "0", "ICD10DxPri": "I10",
+                    "Measure Identifier": "Office Visit",
+                    "Servicing Provider Name": t["Servicing Provider Name"],
+                    "Provider NPI/Identifier": t["Provider NPI/Identifier"],
+                    "Provider Type": t["Provider Type"], "PCP Flag": t["PCP Flag"]})
+        row["Data Source"] = data_source_for(row)
+        out.append(row)
+    return out
+
+
+def add_december_2026_supplements():
+    """Creates the two supplement files if they don't exist yet. Never overwrites."""
+    roster = list(csv.DictReader(open(DATA_DIR / "members.csv", newline="")))
+    extract = list(csv.DictReader(open(DATA_DIR / "clinical_extract.csv", newline="")))
+    for name, columns, rows in ((ENROLLMENT_FILE, ENROLLMENT_COLUMNS, build_enrollment(roster)),
+                                (FOLLOWUP_FILE, EXTRACT_COLUMNS, build_hypertension_followups(extract))):
+        path = DATA_DIR / name
+        if path.exists():
+            print(f"{name} already exists; left unchanged.")
+            continue
+        with open(path, "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=columns)
+            w.writeheader()
+            w.writerows(rows)
+        print(f"Wrote {len(rows)} rows to {path}")
+
+
 def main(force=False):
     """The dataset is FROZEN: this refuses to overwrite data/ unless run with --force."""
     if (DATA_DIR / "clinical_extract.csv").exists() and not force:
@@ -461,4 +583,7 @@ def main(force=False):
 
 
 if __name__ == "__main__":
-    main(force="--force" in sys.argv)
+    if "--add-supplements" in sys.argv:
+        add_december_2026_supplements()
+    else:
+        main(force="--force" in sys.argv)

@@ -93,3 +93,57 @@ MemberKey,Patient Name,Patient Date of Birth,SourceTrackingNumber,DOS,ICD9DxPri,
 99800000014,"Test, Pap Before Age 21",05/05/2003,TST-00046,02/01/2023,,88141,0,,,1063000740,,,,,Pap Smear,Gina Holt,No,MD,,,,,,,,,,Lab feed
 99800000015,"Test, A1c No Result",12/12/1970,TST-00047,01/01/2025,,99214,0,E11.9,,1003000126,,,,,Office Visit,Anna Whitfield,Yes,MD,,,,,,,,,,Claims
 99800000015,"Test, A1c No Result",12/12/1970,TST-00048,04/04/2025,,83036,0,,,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99900000002,"Brennan, Walter",12/31/1958,SUP-000115,01/08/2025,,99213,0,I10,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99900000004,"Lindqvist, Arne",02/14/1951,SUP-000116,03/03/2025,,99213,0,I10,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99900000008,"Novak, Peter",09/09/1960,SUP-000117,02/14/2025,,99213,0,I10,,1023000364,,,,,Office Visit,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99800000004,"Test, CBP Latest Controlled",09/09/1975,TST-00049,02/20/2025,,99214,0,I10,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99800000006,"Test, CBP CPT II Only",05/05/1972,TST-00050,09/09/2024,,99214,0,I10,,1003000126,,,,,Office Visit,Anna Whitfield,Yes,MD,,,,,,,,,,Claims
+99800000009,"Test, Hospice",04/04/1959,TST-00051,01/09/2025,,99214,0,I10,,1003000126,,,,,Office Visit,Anna Whitfield,Yes,MD,,,,,,,,,,Claims
+99800000016,"Test, Enroll Gap 30 Days",06/15/1972,TST-00052,02/01/2025,,99214,0,E11.9,,1023000364,,,,,Office Visit,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99800000017,"Test, Enroll Gap 60 Days",03/03/1970,TST-00053,02/01/2025,,99214,0,E11.9,,1003000126,,,,,Office Visit,Anna Whitfield,Yes,MD,,,,,,,,,,Claims
+99800000018,"Test, Enroll Two Gaps",07/07/1966,TST-00054,02/01/2025,,99214,0,E11.9,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99800000020,"Test, Enroll Gap 2024 Only",04/04/1970,TST-00055,02/01/2025,,99214,0,E11.9,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99800000023,"Test, Joined Mar 2025",09/09/1970,TST-00056,04/04/2025,,99214,0,E11.9,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99800000016,"Test, Enroll Gap 30 Days",06/15/1972,TST-00057,05/05/2025,,83036,0,,6.5,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99800000016,"Test, Enroll Gap 30 Days",06/15/1972,TST-00058,05/05/2025,,3044F,0,,6.5,1013000245,,,,,HbA1c Result,Ben Osei,Yes,DO,,,,,,,,,,EHR/chart
+99800000017,"Test, Enroll Gap 60 Days",03/03/1970,TST-00059,05/05/2025,,83036,0,,6.5,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99800000017,"Test, Enroll Gap 60 Days",03/03/1970,TST-00060,05/05/2025,,3044F,0,,6.5,1013000245,,,,,HbA1c Result,Ben Osei,Yes,DO,,,,,,,,,,EHR/chart
+99800000018,"Test, Enroll Two Gaps",07/07/1966,TST-00061,05/05/2025,,83036,0,,6.0,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99800000018,"Test, Enroll Two Gaps",07/07/1966,TST-00062,05/05/2025,,3044F,0,,6.0,1013000245,,,,,HbA1c Result,Ben Osei,Yes,DO,,,,,,,,,,EHR/chart
+99800000020,"Test, Enroll Gap 2024 Only",04/04/1970,TST-00063,05/05/2025,,83036,0,,7.0,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99800000020,"Test, Enroll Gap 2024 Only",04/04/1970,TST-00064,05/05/2025,,3051F,0,,7.0,1023000364,,,,,HbA1c Result,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99800000023,"Test, Joined Mar 2025",09/09/1970,TST-00065,05/05/2025,,83036,0,,6.0,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99800000023,"Test, Joined Mar 2025",09/09/1970,TST-00066,05/05/2025,,3044F,0,,6.0,1013000245,,,,,HbA1c Result,Ben Osei,Yes,DO,,,,,,,,,,EHR/chart
+99800000019,"Test, Left Plan Dec 15",08/08/1980,TST-00067,05/05/2024,,99214,0,I10,,1023000364,,,,,Office Visit,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99800000019,"Test, Left Plan Dec 15",08/08/1980,TST-00068,01/15/2025,,99214,0,I10,,1023000364,,,,,Office Visit,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99800000019,"Test, Left Plan Dec 15",08/08/1980,TST-00069,03/03/2025,,3074F,0,,,1023000364,,,120,,BP Systolic,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99800000019,"Test, Left Plan Dec 15",08/08/1980,TST-00070,03/03/2025,,3079F,0,,,1023000364,,,,80,BP Diastolic,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99800000020,"Test, Enroll Gap 2024 Only",04/04/1970,TST-00071,03/03/2025,,77067,0,,,1053000621,,,,,Mammogram,Frank Adeyemi,No,MD,,,,,,,,,,Claims
+99800000020,"Test, Enroll Gap 2024 Only",04/04/1970,TST-00072,06/06/2020,,45378,0,,,1043000502,,,,,Colonoscopy,Elena Rossi,No,MD,,,,,,,,,,Claims
+99800000020,"Test, Enroll Gap 2024 Only",04/04/1970,TST-00073,03/03/2025,,88141,0,,,1063000740,,,,,Pap Smear,Gina Holt,No,MD,,,,,,,,,,Lab feed
+99800000021,"Test, Enroll Gap Oct 2023",05/05/1965,TST-00074,02/02/2025,,77067,0,,,1053000621,,,,,Mammogram,Frank Adeyemi,No,MD,,,,,,,,,,Claims
+99800000021,"Test, Enroll Gap Oct 2023",05/05/1965,TST-00075,01/01/2019,,45378,0,,,1043000502,,,,,Colonoscopy,Elena Rossi,No,MD,,,,,,,,,,Claims
+99800000022,"Test, No Enrollment Record",06/06/1975,TST-00076,02/02/2025,,77067,0,,,1053000621,,,,,Mammogram,Frank Adeyemi,No,MD,,,,,,,,,,EHR/chart
+99800000024,"Test, CBP One Dx Only",02/02/1965,TST-00077,02/02/2025,,99214,0,I10,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99800000024,"Test, CBP One Dx Only",02/02/1965,TST-00078,05/05/2025,,3074F,0,,,1023000364,,,120,,BP Systolic,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99800000024,"Test, CBP One Dx Only",02/02/1965,TST-00079,05/05/2025,,3079F,0,,,1003000126,,,,80,BP Diastolic,Anna Whitfield,Yes,MD,,,,,,,,,,EHR/chart
+99800000025,"Test, CBP BP Before 2nd Dx",03/03/1967,TST-00080,01/10/2025,,99214,0,I10,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99800000025,"Test, CBP BP Before 2nd Dx",03/03/1967,TST-00081,04/10/2025,,99214,0,I10,,1023000364,,,,,Office Visit,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99800000025,"Test, CBP BP Before 2nd Dx",03/03/1967,TST-00082,03/01/2025,,3074F,0,,,1003000126,,,120,,BP Systolic,Anna Whitfield,Yes,MD,,,,,,,,,,EHR/chart
+99800000025,"Test, CBP BP Before 2nd Dx",03/03/1967,TST-00083,03/01/2025,,3078F,0,,,1013000245,,,,78,BP Diastolic,Ben Osei,Yes,DO,,,,,,,,,,EHR/chart
+99800000026,"Test, EED Two Enucleations",04/04/1975,TST-00084,01/01/2025,,99214,0,E11.9,,1003000126,,,,,Office Visit,Anna Whitfield,Yes,MD,,,,,,,,,,Claims
+99800000026,"Test, EED Two Enucleations",04/04/1975,TST-00085,03/03/2020,,65103,0,,,1033000483,,,,,Enucleation,Derek Lau,No,OD,,,,,,,,,,Claims
+99800000026,"Test, EED Two Enucleations",04/04/1975,TST-00086,05/05/2021,,65103,0,,,1033000483,,,,,Enucleation,Derek Lau,No,OD,,,,,,,,,,Claims
+99800000027,"Test, EED One Enucleation",05/05/1970,TST-00087,01/01/2025,,99214,0,E11.9,,1003000126,,,,,Office Visit,Anna Whitfield,Yes,MD,,,,,,,,,,Claims
+99800000027,"Test, EED One Enucleation",05/05/1970,TST-00088,02/02/2022,,65103,0,,,1033000483,,,,,Enucleation,Derek Lau,No,OD,,,,,,,,,,Claims
+99800000028,"Test, KED Dialysis CPT",06/06/1955,TST-00089,01/01/2025,,99214,0,E11.9,,1003000126,,,,,Office Visit,Anna Whitfield,Yes,MD,,,,,,,,,,Claims
+99800000028,"Test, KED Dialysis CPT",06/06/1955,TST-00090,02/02/2025,,90935,0,,,1023000364,,,,,Dialysis,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99800000028,"Test, KED Dialysis CPT",06/06/1955,TST-00091,03/03/2025,,80047,0,,,1073000869,,,,,eGFR,Quest Lab Services,No,LAB,,,,,,,,,,Lab feed
+99800000029,"Test, BCS Right+Left Mastectomy",07/07/1965,TST-00092,01/01/2018,,,0,Z90.11,,1013000245,,,,,Mastectomy History,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99800000029,"Test, BCS Right+Left Mastectomy",07/07/1965,TST-00093,01/01/2020,,,0,Z90.12,,1013000245,,,,,Mastectomy History,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99800000030,"Test, BCS Left Mastectomy Only",08/08/1967,TST-00094,01/01/2019,,,0,Z90.12,,1023000364,,,,,Mastectomy History,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99800000031,"Test, CCS Cervical Agenesis",09/09/1995,TST-00095,01/01/2010,,,0,Q51.5,,1023000364,,,,,Cervical Agenesis,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99800000032,"Test, GSD GMI Latest",10/10/1975,TST-00096,01/01/2025,,99214,0,E11.9,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99800000032,"Test, GSD GMI Latest",10/10/1975,TST-00097,03/03/2025,,83036,0,,8.5,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99800000032,"Test, GSD GMI Latest",10/10/1975,TST-00098,03/03/2025,,3052F,0,,8.5,1013000245,,,,,HbA1c Result,Ben Osei,Yes,DO,,,,,,,,,,EHR/chart
+99800000032,"Test, GSD GMI Latest",10/10/1975,TST-00099,09/09/2025,,,0,,7.2,1073000869,,,,,GMI,Quest Lab Services,No,LAB,,,%,97506-0,,,,,,Lab feed

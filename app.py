@@ -25,12 +25,13 @@ from business import (DEFAULT_TARGET, POINTS_NO_ACTIVITY, POINTS_OUT_OF_CONTROL,
 from data_cleaning import MEASUREMENT_YEAR, load_all
 from generate_data import data_source_for
 from rule_tests import run_rule_tests
-from measures import (BCS_LOOKBACK_START, CLOSED, EXCLUDED, FAIL, MEASURES, NOT_CHECKED, OPEN, PASS,
+from measures import (BCS_LOOKBACK_START, CLOSED, ENROLLMENT_WINDOWS, EXCLUDED, FAIL, MAX_GAP_DAYS, MEASURES,
+                      NOT_CHECKED, NOT_ENROLLED, OPEN, PASS,
                       SKIPPED, bcs_reporting_groups, compliance_summary, evaluate)
 
 DATA_DIR = Path(__file__).parent / "data"
 ALL = "All"
-STATUS_ICON = {OPEN: "🔴", CLOSED: "🟢", EXCLUDED: "⚪"}
+STATUS_ICON = {OPEN: "🔴", CLOSED: "🟢", EXCLUDED: "⚪", NOT_ENROLLED: "⚫"}
 STEP_ICON = {PASS: "✅", FAIL: "❌", SKIPPED: "⏭️", NOT_CHECKED: "⚠️"}
 
 st.set_page_config(page_title="HEDIS Care Gap Dashboard", page_icon="🩺", layout="wide")
@@ -84,9 +85,11 @@ with st.sidebar:
                 "2. Click a row in the table to see **Explain this result**.\n"
                 "3. Download the outreach list of open gaps.")
     st.divider()
-    st.caption("**Compliance rate** = Closed ÷ (Closed + Open). Excluded members (hospice, palliative "
+    st.caption("**Compliance rate** = Closed ÷ (Closed + Open). Members who fail continuous enrollment "
+               "and excluded members (hospice, palliative "
                "care, mastectomy, ESRD, etc.) are removed from the denominator, as in HEDIS.\n\n"
-               "🔴 Open gap · 🟢 Closed · ⚪ Excluded")
+               "🔴 Open gap · 🟢 Closed · ⚪ Excluded · ⚫ Not eligible: enrollment (coverage gaps; "
+               "not the same as an exclusion)")
 
 
 def apply_search(df):
@@ -107,8 +110,9 @@ for tile, (_, s) in zip(tiles, summary.iterrows()):
         st.metric(label=s["Measure"], value=rate, help=s["Measure name"])
         st.caption(f"{s['Closed']} of {s['Eligible']} closed")
         for status, count, word in ((OPEN, s["Open gaps"], "open"), (CLOSED, s["Closed"], "closed"),
-                                    (EXCLUDED, s["Excluded"], "excluded")):
-            st.button(f"{STATUS_ICON[status]} {count} {word}", key=f"tile_{s['Measure']}_{word}",
+                                    (EXCLUDED, s["Excluded"], "excluded"),
+                                    (NOT_ENROLLED, s["Not enrolled"], "not enrolled")):
+            st.button(f"{STATUS_ICON[status]} {count} {word}", key=f"tile_{s['Measure']}_{word.replace(' ', '_')}",
                       on_click=drill, args=(s["Measure"], status), type="tertiary")
 
 
@@ -118,7 +122,7 @@ def render_explanation(row):
     with st.container(border=True):
         st.markdown(f"#### Explain this result: {row['Name']} · {row['Measure']} "
                     f"({MEASURES[row['Measure']]})")
-        label = "Exclusion reason" if row["Status"] == EXCLUDED else "Reason"
+        label = {EXCLUDED: "Exclusion reason", NOT_ENROLLED: "Enrollment reason"}.get(row["Status"], "Reason")
         evidence = "" if pd.isna(row["Evidence date"]) else f" · evidence date **{row['Evidence date']:%Y-%m-%d}**"
         group = f" · BCS-E reporting group **{row['Reporting group']}**" if row["Reporting group"] else ""
         st.markdown(f"**Result: {STATUS_ICON[row['Status']]} {row['Status']}** · {label}: {row['Reason']}"
@@ -160,6 +164,7 @@ def gap_table(df, key, show_measure=True, max_height=440):
     """Selectable table. The Reason column sizes itself to the longest reason shown, so every
     reason is readable in full (the grid cannot wrap text); the table is only as tall as its rows."""
     excluded_only = len(df) > 0 and (df["Status"] == EXCLUDED).all()
+    enrollment_only = len(df) > 0 and (df["Status"] == NOT_ENROLLED).all()
     cols = ["Name", "MemberKey", "Age"] + (["Measure"] if show_measure else []) + \
            ["Status", "Reason", "Evidence date"]
     if (df["Measure"] == "BCS-E").any():
@@ -177,8 +182,9 @@ def gap_table(df, key, show_measure=True, max_height=440):
             "MemberKey": st.column_config.TextColumn("Member ID", width=110),
             "Age": st.column_config.NumberColumn("Age", width="small"),
             "Measure": st.column_config.TextColumn("Measure", width="small"),
-            "Status": st.column_config.TextColumn("Status", width=120),
-            "Reason": st.column_config.TextColumn("Exclusion reason" if excluded_only else "Reason",
+            "Status": st.column_config.TextColumn("Status", width=200 if (df["Status"] == NOT_ENROLLED).any() else 120),
+            "Reason": st.column_config.TextColumn("Exclusion reason" if excluded_only else
+                                                  "Enrollment reason" if enrollment_only else "Reason",
                                                   width=reason_width),
             "Evidence date": st.column_config.DateColumn(
                 "Exclusion evidence date" if excluded_only else "Evidence date", format="YYYY-MM-DD"),
@@ -203,9 +209,9 @@ with tab_gaps:
     in_measure = apply_search(in_measure)
     counts = in_measure["Status"].value_counts()
     c2.segmented_control(
-        "Status", [OPEN, CLOSED, EXCLUDED, ALL], key="dd_status", selection_mode="single",
+        "Status", [OPEN, CLOSED, EXCLUDED, NOT_ENROLLED, ALL], key="dd_status", selection_mode="single",
         format_func=lambda s: f"All ({len(in_measure)})" if s == ALL
-        else f"{STATUS_ICON[s]} {s} ({counts.get(s, 0)})")
+        else f"{STATUS_ICON[s]} {'Not enrolled' if s == NOT_ENROLLED else s} ({counts.get(s, 0)})")
     status = st.session_state["dd_status"] or ALL     # clicking the active pill clears it -> All
     measure = st.session_state["dd_measure"]
     view = in_measure if status == ALL else in_measure[in_measure["Status"] == status]
@@ -220,7 +226,7 @@ with tab_gaps:
             gcol.metric(f"Ages {g['Age group']}", "–" if g["Rate"] is None else f"{g['Rate']:.0%}",
                         border=True)
             gcol.caption(f"{g['Closed']} of {g['Eligible']} closed · {g['Open gaps']} open · "
-                         f"{g['Excluded']} excluded")
+                         f"{g['Excluded']} excluded · {g['Not enrolled']} not enrolled")
 
     title = "All measures" if measure == ALL else f"{measure}: {MEASURES[measure]}"
     st.markdown(f"**{len(view):,} rows** · {title} · status: {status}"
@@ -309,7 +315,7 @@ def as_pct(df, cols):
 
 with tab_business:
     st.caption("For the quality director and provider relations. All numbers use the same results as the "
-               "tiles above; excluded members are outside every rate.")
+               "tiles above; excluded members and members who fail continuous enrollment are outside every rate.")
     b_goal, b_prov, b_prio = st.tabs(["🎯 Gaps to goal", "🩺 Provider scorecard", "📌 Priority list"])
 
     with b_goal:
@@ -425,7 +431,7 @@ with tab_tech:
         k2.metric("Checks passed", f"{n_pass} of {n_all}", border=True)
         k3.metric("Test members", rt["MemberKey"].nunique(), border=True)
         summary_t = (rt.groupby(["Measure", "Expected"], observed=True).size().unstack(fill_value=0)
-                     .reindex(columns=[CLOSED, OPEN, EXCLUDED, "Not eligible"], fill_value=0))
+                     .reindex(columns=[CLOSED, OPEN, EXCLUDED, NOT_ENROLLED, "Not eligible"], fill_value=0))
         summary_t.insert(0, "Passed", rt.groupby("Measure", observed=True)["Passed"].sum())
         summary_t.insert(1, "Checks", rt.groupby("Measure", observed=True).size())
         st.markdown("**Coverage by measure** (number of test cases expecting each status)")
@@ -476,15 +482,21 @@ All measures use **measurement year {MEASUREMENT_YEAR}** and **age as of 12/31/{
 The NCQA exclusion for ages 66+ with frailty *and* advanced illness needs claims data that is not in
 the extract; the explanation shows it as ⚠️ *Not checked*.
 
+**Continuous enrollment** (from `data/enrollment.csv`): no more than one gap of up to {MAX_GAP_DAYS} days in
+each calendar year of the window, and enrolled on 12/31/{MEASUREMENT_YEAR}. Members who fail show as
+⚫ **Not eligible: enrollment**, separate from exclusions, and are outside the rate.
+Windows: GSD, CBP, EED, KED = 2025 · COL-E = 2024–2025 · BCS-E = 10/1/2023–12/31/2025 ·
+CCS-E = 2023–2025. CBP, EED, KED and CCS-E windows are *unverified* (see `docs/NCQA_MY2025_RULES.md`).
+
 | Measure | Denominator | Numerator (gap closed) | Measure-specific exclusion |
 |---|---|---|---|
-| **GSD** | Ages 18–75 with diabetes dx (E10/E11/E13) in 2024–2025 | Most recent 2025 HbA1c **< 8.0%** (lowest value if several that day; CPT II 3044F/3051F if no value) | – |
-| **CBP** | Ages 18–85 with hypertension dx (I10) 1/1/2024–6/30/2025 | Most recent 2025 BP **< 140/90** (lowest systolic & lowest diastolic that day; both halves required) | ESRD/dialysis (N18.6, Z99.2), kidney transplant (Z94.0) |
-| **EED** | Ages 18–75 with diabetes | Eye exam in 2025 (92002, 2022F, 2023F, 92137, 92229, 3072F) **or** negative exam (2023F) in 2024 | – (blindness is not an exclusion) |
-| **KED** | Ages 18–85 with diabetes | eGFR (80047) **and** uACR (LOINC 9318-7, or 82043 + 82570 ≤ 4 days apart) in 2025 | ESRD/dialysis (N18.6, Z99.2) |
-| **BCS-E** | Women **42–74** (NCQA MY2025); reported as **42–51, 52–74 and total** | Mammogram (77061; 77065–77067) **10/1/2023–12/31/2025** | Bilateral mastectomy (Z90.13, 0HTV0ZZ, SNOMED 22418005) |
+| **GSD** | Ages 18–75 with diabetes dx (E10/E11/E13) in 2024–2025 | Most recent 2025 **HbA1c or GMI** **< 8.0%** (lowest value if several that day; CPT II 3044F/3051F if no value) | – |
+| **CBP** | Ages 18–85 with hypertension dx (I10) on **2 different dates** 1/1/2024–6/30/2025 | Most recent 2025 BP **on or after the 2nd diagnosis** **< 140/90** (lowest systolic & lowest diastolic that day; both halves required) | ESRD/dialysis (N18.5, N18.6, Z99.2, dialysis CPT/HCPCS), kidney transplant (Z94.0) |
+| **EED** | Ages 18–75 with diabetes | Eye exam in 2025 (92002, 2022F, 2023F, 92137, 92229, 3072F) **or** negative exam (2023F) in 2024 | Bilateral eye enucleation (two enucleations 14+ days apart); blindness is not an exclusion |
+| **KED** | Ages 18–85 with diabetes | eGFR (80047) **and** uACR (LOINC 9318-7, or 82043 + 82570 ≤ 4 days apart) in 2025 | ESRD/dialysis (N18.5, N18.6, Z99.2, dialysis CPT/HCPCS) |
+| **BCS-E** | Women **42–74** (NCQA MY2025); reported as **42–51, 52–74 and total** | Mammogram (77061; 77065–77067) **10/1/2023–12/31/2025** | Bilateral mastectomy (Z90.13, 0HTV0ZZ, SNOMED 22418005), or right **and** left (Z90.11 + Z90.12) |
 | **COL-E** | Ages 45–75 | FOBT 2025 · Cologuard 2023–25 · sigmoidoscopy or CT colonography 2021–25 · colonoscopy 2016–25 | Colorectal cancer (C18–C20) or total colectomy |
-| **CCS-E** | Women 21–64 | Pap (88141) 2023–25 at age ≥21 **or** HPV test (87624) 2021–25 at age ≥30 | Hysterectomy, no residual cervix (51925, 57530, Z90.710) |
+| **CCS-E** | Women 21–64 | Pap (88141) 2023–25 at age ≥21 **or** HPV test (87624) 2021–25 at age ≥30 | Hysterectomy, no residual cervix (51925, 57530, Z90.710), or cervical agenesis (Q51.5) |
 
 See the README for sources and simplifications.
 """)

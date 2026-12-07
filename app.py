@@ -19,7 +19,12 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from business import (DEFAULT_TARGET, POINTS_NO_ACTIVITY, POINTS_OUT_OF_CONTROL, POINTS_PER_OPEN_GAP,
+                      UNATTRIBUTED, attribute, gaps_to_goal, priority_list, provider_measure_rates,
+                      provider_scorecard)
 from data_cleaning import MEASUREMENT_YEAR, load_all
+from generate_data import data_source_for
+from rule_tests import run_rule_tests
 from measures import (BCS_LOOKBACK_START, CLOSED, EXCLUDED, FAIL, MEASURES, NOT_CHECKED, OPEN, PASS,
                       SKIPPED, bcs_reporting_groups, compliance_summary, evaluate)
 
@@ -34,23 +39,24 @@ st.set_page_config(page_title="HEDIS Care Gap Dashboard", page_icon="🩺", layo
 # ----------------------------------------------------------------- data (cached)
 @st.cache_data
 def load_and_score():
-    if not (DATA_DIR / "clinical_extract.csv").exists():   # first run on a fresh copy
-        import generate_data
-        generate_data.main()
-    members, clinical, quality_log = load_all(DATA_DIR)
-    results = evaluate(members, clinical)
-
-    # Outreach needs a "who to call": the member's most recent PCP from the extract
-    pcp = (clinical[clinical["PCP Flag"].str.upper() == "YES"]
-           .sort_values("DOS").groupby("MemberKey").last()[["Provider", "Provider NPI"]]
-           .rename(columns={"Provider": "Attributed PCP", "Provider NPI": "PCP NPI"}))
-    results = results.merge(pcp, left_on="MemberKey", right_index=True, how="left")
-    results[["Attributed PCP", "PCP NPI"]] = results[["Attributed PCP", "PCP NPI"]].fillna("None on file")
+    # The dataset is frozen: it is never regenerated here. If it is missing, stop and say so.
+    if not (DATA_DIR / "clinical_extract.csv").exists():
+        st.error("data/clinical_extract.csv is missing. The dataset is frozen and is not regenerated "
+                 "automatically; restore it from the repository.")
+        st.stop()
+    members, clinical, quality_log, rejected = load_all(DATA_DIR)
+    # Outreach needs a "who to call": attributed PCP = PCP on the member's most recent visit
+    results = attribute(evaluate(members, clinical), clinical)
     results["Evidence date"] = pd.to_datetime(results["Evidence date"])   # blank shows as empty
-    return members, clinical, results, quality_log
+    return members, clinical, results, quality_log, rejected
 
 
-members, clinical, results, quality_log = load_and_score()
+@st.cache_data
+def cached_rule_tests():
+    return run_rule_tests()
+
+
+members, clinical, results, quality_log, rejected = load_and_score()
 
 # ----------------------------------------------------------------- drill-down memory
 st.session_state.setdefault("dd_measure", ALL)
@@ -134,13 +140,17 @@ def render_explanation(row):
                         f"<span style='margin-left:2.1em;color:gray'>Data found: {step['Data found']}</span>",
                         unsafe_allow_html=True)
 
+        st.caption("🔗 **Data lineage:** every piece of evidence above names its source feed "
+                   "(**Claims**, **Lab feed** or **EHR/chart**) and its SourceTrackingNumber.")
         mrows = clinical[clinical["MemberKey"] == row["MemberKey"]].sort_values("DOS", ascending=False)
-        with st.expander(f"Source rows for this member ({len(mrows)}): trace any step back to the extract"):
+        by_source = ", ".join(f"{k} {v}" for k, v in mrows["Data Source"].value_counts().items())
+        with st.expander(f"Source rows for this member ({len(mrows)}{': ' + by_source if by_source else ''}): "
+                         "trace any step back to the extract"):
             if mrows.empty:
                 st.write("No clinical rows received for this member.")
             else:
-                st.dataframe(mrows[["SourceTrackingNumber", "DOS", "Measure Identifier", "CPT", "ICD10", "LOINC",
-                                    "SNOMED", "A1c", "SBP", "DBP", "Provider"]],
+                st.dataframe(mrows[["SourceTrackingNumber", "Data Source", "DOS", "Measure Identifier", "CPT",
+                                    "ICD10", "LOINC", "SNOMED", "A1c", "SBP", "DBP", "Provider"]],
                              hide_index=True, width="stretch",
                              column_config={"DOS": st.column_config.DateColumn("Date of service",
                                                                                format="YYYY-MM-DD")})
@@ -179,8 +189,8 @@ def gap_table(df, key, show_measure=True, max_height=440):
     return df.iloc[picked[0]] if picked and picked[0] < len(df) else None
 
 
-tab_gaps, tab_member, tab_quality, tab_rules = st.tabs(
-    ["📋 Drill-down & explain", "👤 Member detail", "🧹 Data quality", "📖 Measure rules"])
+tab_gaps, tab_member, tab_business, tab_tech, tab_rules = st.tabs(
+    ["📋 Drill-down & explain", "👤 Member detail", "💼 Business view", "🛠️ Tech view", "📖 Measure rules"])
 
 # ----------------------------------------------------------------- tab 1: drill-down
 with tab_gaps:
@@ -286,15 +296,177 @@ with tab_member:
         st.markdown("##### Data quality notes for this member")
         st.dataframe(mlog, hide_index=True, width="stretch")
 
-# ----------------------------------------------------------------- tab 3: data quality
-with tab_quality:
-    st.markdown("Every problem found while cleaning the raw extract, and what was done about it. "
-                "Nothing is changed silently.")
-    dq_counts = (quality_log.groupby(["Issue", "Action taken"]).size().reset_index(name="Rows")
-                 .sort_values("Rows", ascending=False))
-    st.dataframe(dq_counts, hide_index=True, width="stretch")
-    with st.expander(f"Full log ({len(quality_log):,} entries)"):
-        st.dataframe(quality_log, hide_index=True, width="stretch")
+# ----------------------------------------------------------------- tab 3: business view
+PCT = st.column_config.NumberColumn(format="%.1f%%")
+
+
+def as_pct(df, cols):
+    """Rates are stored as fractions (0.506); show them as percentages (50.6%)."""
+    out = df.copy()
+    for c in cols:
+        out[c] = out[c] * 100
+    return out
+
+with tab_business:
+    st.caption("For the quality director and provider relations. All numbers use the same results as the "
+               "tiles above; excluded members are outside every rate.")
+    b_goal, b_prov, b_prio = st.tabs(["🎯 Gaps to goal", "🩺 Provider scorecard", "📌 Priority list"])
+
+    with b_goal:
+        st.markdown("**How many more gap closures does each measure need to hit its target?** "
+                    "Edit any target in the left table; the right table updates.")
+        targets_in = pd.DataFrame({"Measure": list(MEASURES), "Target %": [DEFAULT_TARGET] * len(MEASURES)})
+        left, right = st.columns([1, 3])
+        with left:
+            edited = st.data_editor(
+                targets_in, key="targets_editor", hide_index=True, width="stretch", disabled=["Measure"],
+                column_config={"Target %": st.column_config.NumberColumn(
+                    "Target %", min_value=0, max_value=100, step=1, format="%d%%",
+                    help=f"Target compliance rate (default {DEFAULT_TARGET}%)")})
+            st.button("Reset all to 70%", on_click=lambda: st.session_state.pop("targets_editor", None))
+        targets = dict(zip(edited["Measure"], edited["Target %"].fillna(DEFAULT_TARGET)))
+        goal = gaps_to_goal(results, targets)
+        with right:
+            m1, m2 = st.columns(2)
+            m1.metric("Total additional closures needed", f"{goal['Additional closures needed'].sum():,}",
+                      border=True)
+            m2.metric("Measures at or above target", f"{(goal['Additional closures needed'] == 0).sum()} of "
+                      f"{len(goal)}", border=True)
+            goal_view = as_pct(goal, ["Current rate", "Target rate"])[
+                ["Measure", "Status", "Current rate", "Target rate", "Eligible", "Closed", "Open gaps",
+                 "Closed needed at target", "Additional closures needed"]]
+            st.dataframe(goal_view, hide_index=True, width="stretch",
+                         column_config={"Current rate": PCT, "Target rate": PCT,
+                                        "Closed needed at target": st.column_config.NumberColumn(
+                                            help="Target × eligible members, rounded up"),
+                                        "Additional closures needed": st.column_config.NumberColumn(
+                                            help="Closed needed at target − already closed")})
+        st.caption("Additional closures needed = (target rate × eligible members, rounded up) − members "
+                   "already closed. Example: GSD has 83 eligible; 70% × 83 = 58.1 → 59; 42 are closed, "
+                   "so 17 more are needed.")
+
+    with b_prov:
+        st.markdown("**Open gaps and compliance by attributed provider.** Click a column header to sort.")
+        st.caption("Attribution: the PCP (PCP Flag = Yes) on the member's most recent visit in the extract. "
+                   f"Members with no PCP visit on file are grouped under **{UNATTRIBUTED}**.")
+        card = provider_scorecard(results)
+        st.dataframe(as_pct(card, ["Compliance rate"]), hide_index=True, width="stretch",
+                     column_config={"Compliance rate": PCT})
+        st.markdown("**Download each provider's gap list** (open gaps only, one row per member and measure)")
+        prov_cols = st.columns(len(card))
+        for col, (_, prow) in zip(prov_cols, card.iterrows()):
+            gaps = results[(results["Attributed PCP"] == prow["Provider"]) & (results["Status"] == OPEN)]
+            out = gaps[["MemberKey", "Name", "Age", "Gender", "Measure", "Measure name", "Reason",
+                        "Evidence date"]].sort_values(["Name", "Measure"]).copy()
+            out["Evidence date"] = out["Evidence date"].dt.strftime("%Y-%m-%d")
+            col.download_button(f"⬇️ {prow['Provider']} ({len(gaps)})", out.to_csv(index=False).encode(),
+                                file_name=f"gap_list_{prow['Provider'].replace(' ', '_')}.csv",
+                                mime="text/csv", key=f"dl_{prow['Provider']}", width="stretch")
+        with st.expander("Compliance rate (%) by provider and measure"):
+            st.dataframe(provider_measure_rates(results), width="stretch",
+                         column_config={m: st.column_config.NumberColumn(m, format="%d%%") for m in MEASURES})
+
+    with b_prio:
+        prio = priority_list(results, clinical)
+        st.markdown("**Members ranked for outreach.** One call can close several gaps, so members with the "
+                    "most open gaps come first.")
+        st.info(f"**Priority score** = **{POINTS_PER_OPEN_GAP}** points per open gap "
+                f"+ **{POINTS_OUT_OF_CONTROL}** per open GSD or CBP gap whose latest result is out of control "
+                f"(HbA1c ≥ 8% or BP ≥ 140/90: a clinical risk, not just missing paperwork) "
+                f"+ **{POINTS_NO_ACTIVITY}** if the member has no {MEASUREMENT_YEAR} clinical data at all "
+                "(hard to reach; may need a visit, not just a reminder). Ties are broken by number of "
+                "open gaps, then name. The **Why this score** column shows the arithmetic for each member.")
+        pc1, pc2 = st.columns([1, 3])
+        prov_pick = pc1.selectbox("Provider", ["All providers"] + sorted(prio["Attributed PCP"].unique()))
+        shown = prio if prov_pick == "All providers" else prio[prio["Attributed PCP"] == prov_pick]
+        pc2.markdown(f"<br>**{len(shown):,} members** with at least one open gap", unsafe_allow_html=True)
+        first_cols = ["Rank", "Priority score", "Why this score", "Member", "Open measures"]
+        prio_view = shown[first_cols + [c for c in shown.columns if c not in first_cols + ["Gap details"]]]
+        st.dataframe(prio_view, hide_index=True, width="stretch", height=440,
+                     column_config={"Why this score": st.column_config.TextColumn(width="large")})
+        st.download_button(f"⬇️ Download priority list ({len(shown):,} members, with gap details)",
+                           shown.to_csv(index=False).encode(), file_name="priority_list.csv", mime="text/csv")
+
+# ----------------------------------------------------------------- tab 4: tech view
+with tab_tech:
+    st.caption("For data engineers and auditors: where the data came from, proof the rules work, and "
+               "every row that was dropped.")
+    t_lin, t_tests, t_rej, t_dq = st.tabs(["🔗 Data lineage", "🧪 Rule tests", "🚫 Rejected records",
+                                           "🧹 Data quality log"])
+
+    with t_lin:
+        st.markdown("**Where each piece of evidence comes from.** Every row in the extract now carries a "
+                    "`Data Source` column (an addition to the 28 CDI spec columns). "
+                    "*Explain this result* shows the source next to every piece of evidence.")
+        st.markdown("`Claims / Lab feed / EHR-chart`  →  `clinical_extract.csv`  →  `data_cleaning.py` "
+                    f"(**{len(rejected)} rows rejected**)  →  `measures.py`  →  dashboard")
+        counts = clinical["Data Source"].value_counts()
+        lcols = st.columns(len(counts))
+        for lc, (src, n) in zip(lcols, counts.items()):
+            lc.metric(src, f"{n:,} rows", border=True)
+            lc.caption(f"{n / len(clinical):.0%} of the {len(clinical):,} usable rows")
+        st.markdown("**Rows by data source and type of evidence**")
+        lineage = pd.crosstab(clinical["Measure Identifier"], clinical["Data Source"], margins=True,
+                              margins_name="Total").sort_values("Total", ascending=False)
+        st.dataframe(lineage, width="stretch")
+        st.markdown("**How the source is assigned** (rules in `generate_data.py → data_source_for`)")
+        st.code(data_source_for.__doc__.strip(), language=None)
+
+    with t_tests:
+        rt = cached_rule_tests()
+        n_pass, n_all = int(rt["Passed"].sum()), len(rt)
+        st.markdown("**Hand-built test members run through the real measure engine.** Each member was "
+                    "designed to test one rule or edge case; its expected result for *every* measure was "
+                    "worked out by hand (`test_data/expected_results.csv`). These members live in "
+                    "`test_data/` and are listed in `test_data/TEST_MEMBERS.csv`; they are not part of "
+                    "the dashboard's counts. `python test_measures.py` runs the same check automatically.")
+        k1, k2, k3 = st.columns(3)
+        k1.metric("Result", "✅ All pass" if n_pass == n_all else f"❌ {n_all - n_pass} failing", border=True)
+        k2.metric("Checks passed", f"{n_pass} of {n_all}", border=True)
+        k3.metric("Test members", rt["MemberKey"].nunique(), border=True)
+        summary_t = (rt.groupby(["Measure", "Expected"], observed=True).size().unstack(fill_value=0)
+                     .reindex(columns=[CLOSED, OPEN, EXCLUDED, "Not eligible"], fill_value=0))
+        summary_t.insert(0, "Passed", rt.groupby("Measure", observed=True)["Passed"].sum())
+        summary_t.insert(1, "Checks", rt.groupby("Measure", observed=True).size())
+        st.markdown("**Coverage by measure** (number of test cases expecting each status)")
+        st.dataframe(summary_t, width="stretch")
+        f1, f2 = st.columns([1, 1])
+        m_pick = f1.selectbox("Measure ", ["All"] + list(MEASURES), key="rt_measure")
+        hide_ne = f2.toggle("Hide 'Not eligible' checks", value=True)
+        view_t = rt if m_pick == "All" else rt[rt["Measure"] == m_pick]
+        if hide_ne:
+            view_t = view_t[view_t["Expected"] != "Not eligible"]
+        st.dataframe(view_t.drop(columns=["Passed"]), hide_index=True, width="stretch", height=460,
+                     column_config={"Actual reason": st.column_config.TextColumn(width="large"),
+                                    "What it tests": st.column_config.TextColumn(width="large")})
+
+    with t_rej:
+        st.markdown(f"**{len(rejected)} rows were dropped while loading the extract**, each kept here in "
+                    "full with the reason. Dropped rows never reach the measures.")
+        rc = rejected["Category"].value_counts()
+        rcols = st.columns(len(rc))
+        for c, (cat, n) in zip(rcols, rc.items()):
+            c.metric(cat, n, border=True)
+        st.caption("**Bad date**: date of service is not a real date · **Missing value**: date of service "
+                   "blank (or no code and no result) · **Unknown code**: diagnosis code not in ICD-10 "
+                   "format · **Duplicate**: identical row received twice (first copy kept) · "
+                   "**Unknown member**: MemberKey not on the roster")
+        order = {"Bad date": 0, "Missing value": 1, "Unknown code": 2, "Unknown member": 3, "Duplicate": 4}
+        rejected_view = rejected.sort_values("Category", key=lambda c: c.map(order), kind="stable")
+        st.dataframe(rejected_view, hide_index=True, width="stretch",
+                     column_config={"Reason": st.column_config.TextColumn(width="large")})
+        st.download_button("⬇️ Download rejected records (CSV)", rejected.to_csv(index=False).encode(),
+                           file_name="rejected_records.csv", mime="text/csv")
+
+    with t_dq:
+        st.markdown("Every problem found while cleaning the raw extract, and what was done about it, "
+                    "including fixes that kept the row (e.g. date format converted). Nothing is changed "
+                    "silently.")
+        dq_counts = (quality_log.groupby(["Issue", "Action taken"]).size().reset_index(name="Rows")
+                     .sort_values("Rows", ascending=False))
+        st.dataframe(dq_counts, hide_index=True, width="stretch")
+        with st.expander(f"Full log ({len(quality_log):,} entries)"):
+            st.dataframe(quality_log, hide_index=True, width="stretch")
 
 # ----------------------------------------------------------------- tab 4: rules
 with tab_rules:

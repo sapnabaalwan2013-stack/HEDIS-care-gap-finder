@@ -1,0 +1,162 @@
+MemberKey,Measure,Expected status,Reason must contain,What it tests
+99900000001,GSD,Closed,7.1% on 2025-09-20,"Most recent 2025 HbA1c wins (9.4 Feb, 7.1 Sep); 2024 test ignored"
+99900000001,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99900000001,EED,Closed,2024-08-01,Negative eye exam (2023F) in the prior year counts
+99900000001,KED,Open gap,7 days apart,Albumin + creatinine 7 days apart breaks the 4-day pairing rule
+99900000001,BCS-E,Open gap,No mammogram,Eligible woman 55 with no mammogram
+99900000001,COL-E,Open gap,FOBT on 2024-06-01,FOBT only counts in the measurement year
+99900000001,CCS-E,Closed,2025-04-04,Pap in 2025
+99900000002,GSD,Not eligible,,Male / not diabetic
+99900000002,CBP,Open gap,148/92 on 2025-06-03,Two BPs same day: lowest systolic + lowest diastolic; 2026 reading ignored; Dec 31 birthday
+99900000002,EED,Not eligible,,Male / not diabetic
+99900000002,KED,Not eligible,,Male / not diabetic
+99900000002,BCS-E,Not eligible,,Male / not diabetic
+99900000002,COL-E,Closed,Colonoscopy on 2016-03-01,Colonoscopy 10-year look-back starts 2016
+99900000002,CCS-E,Not eligible,,Male / not diabetic
+99900000003,GSD,Not eligible,,Age 35 / not diabetic or hypertensive
+99900000003,CBP,Not eligible,,Age 35 / not diabetic or hypertensive
+99900000003,EED,Not eligible,,Age 35 / not diabetic or hypertensive
+99900000003,KED,Not eligible,,Age 35 / not diabetic or hypertensive
+99900000003,BCS-E,Not eligible,,Age 35 / not diabetic or hypertensive
+99900000003,COL-E,Not eligible,,Age 35 / not diabetic or hypertensive
+99900000003,CCS-E,Open gap,before age 30,Pap older than 3 yrs; HPV before 2021 and at age 29
+99900000004,GSD,Excluded,Palliative,Palliative care (Z51.5) excludes
+99900000004,CBP,Excluded,Palliative,Palliative care excludes
+99900000004,EED,Excluded,Palliative,Palliative care excludes
+99900000004,KED,Excluded,Palliative,Palliative care excludes
+99900000004,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99900000004,COL-E,Excluded,Palliative,Palliative care excludes
+99900000004,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99900000005,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99900000005,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99900000005,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99900000005,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99900000005,BCS-E,Excluded,mastectomy (Z90.13) on 2019-03-04,Bilateral mastectomy history excludes
+99900000005,COL-E,Closed,Colonoscopy on 2020-09-14,Colonoscopy 45378 in window
+99900000005,CCS-E,Open gap,No cervical cancer screening,No Pap or HPV on file
+99900000006,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99900000006,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99900000006,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99900000006,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99900000006,BCS-E,Closed,Mammogram on 2023-10-01,Mammogram on the first day of the 10/1/2023 look-back
+99900000006,COL-E,Open gap,No colorectal cancer screening,"Age 45 eligible, nothing on file"
+99900000006,CCS-E,Closed,Pap) on 2024-02-12,Pap in 2024
+99900000007,GSD,Not eligible,,Age 41: below BCS-E 42-74 (had a 2025 mammogram)
+99900000007,CBP,Not eligible,,Age 41: below BCS-E 42-74 (had a 2025 mammogram)
+99900000007,EED,Not eligible,,Age 41: below BCS-E 42-74 (had a 2025 mammogram)
+99900000007,KED,Not eligible,,Age 41: below BCS-E 42-74 (had a 2025 mammogram)
+99900000007,BCS-E,Not eligible,,Age 41: below BCS-E 42-74 (had a 2025 mammogram)
+99900000007,COL-E,Not eligible,,Age 41: below BCS-E 42-74 (had a 2025 mammogram)
+99900000007,CCS-E,Closed,HPV test on 2024-08-15,HPV at age 40 within 5 years
+99900000008,GSD,Closed,6.9% on 2025-05-05,ESRD does not exclude from GSD
+99900000008,CBP,Excluded,ESRD/dialysis,ESRD/dialysis excludes from CBP
+99900000008,EED,Open gap,No eye exam,ESRD does not exclude from EED
+99900000008,KED,Excluded,ESRD/dialysis,ESRD/dialysis excludes from KED
+99900000008,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99900000008,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99900000008,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000001,GSD,Open gap,9.2% on 2025-08-15,"Latest A1c 9.2 beats an earlier 7.5: most recent, not best"
+99800000001,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000001,EED,Open gap,No eye exam on file,No eye exam
+99800000001,KED,Open gap,No eGFR or uACR,No kidney tests
+99800000001,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000001,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000001,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000002,GSD,Closed,7-7.9%,CPT II 3051F with no value counts as controlled
+99800000002,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000002,EED,Open gap,No eye exam on file,No eye exam
+99800000002,KED,Open gap,No eGFR or uACR,No kidney tests
+99800000002,BCS-E,Open gap,No mammogram,Nothing on file
+99800000002,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000002,CCS-E,Open gap,No cervical cancer screening,Nothing on file
+99800000003,GSD,Not eligible,,Age 76
+99800000003,CBP,Not eligible,,Age 76
+99800000003,EED,Not eligible,,Age 76
+99800000003,KED,Open gap,No eGFR or uACR,Age 76 is out of GSD/EED (18-75) but inside KED (18-85)
+99800000003,BCS-E,Not eligible,,Age 76
+99800000003,COL-E,Not eligible,,Age 76
+99800000003,CCS-E,Not eligible,,Age 76
+99800000004,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000004,CBP,Closed,128/82 on 2025-10-10,Latest BP 128/82 controls even though 150/95 earlier
+99800000004,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000004,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000004,BCS-E,Open gap,No mammogram,Nothing on file
+99800000004,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000004,CCS-E,Open gap,No cervical cancer screening,Nothing on file
+99800000005,GSD,Not eligible,,"Hypertension dx first on 8/1/2025, after the 6/30 cut-off"
+99800000005,CBP,Not eligible,,"Hypertension dx first on 8/1/2025, after the 6/30 cut-off"
+99800000005,EED,Not eligible,,"Hypertension dx first on 8/1/2025, after the 6/30 cut-off"
+99800000005,KED,Not eligible,,"Hypertension dx first on 8/1/2025, after the 6/30 cut-off"
+99800000005,BCS-E,Not eligible,,"Hypertension dx first on 8/1/2025, after the 6/30 cut-off"
+99800000005,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000005,CCS-E,Not eligible,,"Hypertension dx first on 8/1/2025, after the 6/30 cut-off"
+99800000006,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000006,CBP,Closed,<140/<90,CPT II 3075F + 3079F with no values count as controlled
+99800000006,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000006,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000006,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000006,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000006,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000007,GSD,Closed,6.4% on 2025-02-02,A1c 6.4
+99800000007,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000007,EED,Closed,Eye exam on 2025-06-06,Autonomous AI eye exam 92229 counts
+99800000007,KED,Closed,uACR 2025-02-02,eGFR + uACR LOINC 9318-7 same day
+99800000007,BCS-E,Open gap,No mammogram,Nothing on file
+99800000007,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000007,CCS-E,Open gap,No cervical cancer screening,Nothing on file
+99800000008,GSD,Open gap,No HbA1c in 2025,No A1c at all
+99800000008,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000008,EED,Open gap,does not qualify,2022F (retinopathy found) in prior year does NOT count
+99800000008,KED,Closed,uACR 2025-06-05,Albumin + creatinine exactly 4 days apart counts
+99800000008,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000008,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000008,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000009,GSD,Excluded,Hospice,Hospice (99377) excludes
+99800000009,CBP,Excluded,Hospice,Hospice excludes
+99800000009,EED,Excluded,Hospice,Hospice excludes
+99800000009,KED,Excluded,Hospice,Hospice excludes
+99800000009,BCS-E,Excluded,Hospice,Hospice excludes
+99800000009,COL-E,Excluded,Hospice,Hospice excludes
+99800000009,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000010,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000010,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000010,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000010,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000010,BCS-E,Open gap,No mammogram,Nothing on file
+99800000010,COL-E,Closed,FOBT on 2025-03-03,FOBT in 2025
+99800000010,CCS-E,Excluded,Hysterectomy,Hysterectomy history Z90.710 excludes
+99800000011,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000011,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000011,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000011,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000011,BCS-E,Open gap,2023-09-30 is before the 2023-10-01,Mammogram one day before the look-back does not count
+99800000011,COL-E,Closed,Cologuard (sDNA-FIT) on 2023-01-15,Cologuard 3-year look-back starts 2023
+99800000011,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000012,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000012,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000012,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000012,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000012,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000012,COL-E,Excluded,Colorectal cancer,Colorectal cancer C18.9 excludes
+99800000012,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000013,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000013,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000013,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000013,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000013,BCS-E,Closed,Mammogram on 2025-05-05,Age 44 in reporting group 42-51
+99800000013,COL-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000013,CCS-E,Closed,Pap) on 2025-05-05,Pap in 2025
+99800000014,GSD,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000014,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000014,EED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000014,KED,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000014,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000014,COL-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000014,CCS-E,Open gap,before age 21,Pap at age 19 does not count (must be 21+)
+99800000015,GSD,Open gap,no result value,A1c test with blank result counts as not controlled (NCQA)
+99800000015,CBP,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000015,EED,Open gap,No eye exam on file,No eye exam
+99800000015,KED,Open gap,No eGFR or uACR,No kidney tests
+99800000015,BCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules
+99800000015,COL-E,Open gap,No colorectal cancer screening,Nothing on file
+99800000015,CCS-E,Not eligible,,Outside this measure's age/sex/diagnosis rules

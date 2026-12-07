@@ -22,7 +22,9 @@ A fixed random seed means every run produces exactly the same files.
 """
 
 import csv
+import hashlib
 import random
+import sys
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -38,6 +40,7 @@ EXTRACT_COLUMNS = [
     "BP Diastolic value", "Measure Identifier", "Servicing Provider Name", "PCP Flag",
     "Provider Type", "HCPC Code", "SNOMED Code", "Lab Unit", "LOINC code", "CVX Code",
     "NDC Code", "RxNorm Code", "Medication quantity", "Medication dosage",
+    "Data Source",   # NOT in the CDI spec: added for data lineage (see data_source_for)
 ]
 ROSTER_COLUMNS = ["MemberKey", "Patient Name", "Patient Date of Birth", "Gender"]
 
@@ -88,8 +91,40 @@ class ExtractWriter:
         })
         for key, value in fields.items():
             row[COLUMN_ALIASES[key]] = "" if value is None else str(value)
+        row["Data Source"] = data_source_for(row)
         self.rows.append(row)
         return row
+
+
+# ---------------------------------------------------------------------------
+# DATA LINEAGE: where each row came from. The CDI extract mixes evidence from three
+# feeds; these written rules decide which one a synthetic row represents.
+# ---------------------------------------------------------------------------
+CLAIMS, LAB_FEED, EHR_CHART = "Claims", "Lab feed", "EHR/chart"
+LAB_CPT = {"83036", "80047", "82043", "82570", "82270", "81528", "88141", "87624"}
+SCREENING_PROCEDURE_CPT = {"44388", "45378", "45330", "74261", "77061", "77065", "77066", "77067"}
+CHART_HISTORY_ICD = {"Z9013", "Z90710", "Z90712"}   # history codes from the problem list
+
+
+def data_source_for(row):
+    """Rule 1  Lab feed : a lab provider, a LOINC code, or a lab-test CPT.
+    Rule 2  EHR/chart: a CPT II code that carries a value (BP vitals, A1c result typed
+                       into the chart), or a history code from the problem list.
+    Rule 3  EHR/chart: 1 in 5 screening procedures (picked by a fixed hash of the row ID)
+                       are patient-reported / outside records abstracted from the chart.
+    Rule 4  Claims   : everything else (visits, procedures, diagnoses, CPT II without values).
+    """
+    cpt = row["CPTPx"].strip().upper()
+    icd = row["ICD10DxPri"].strip().upper().replace(".", "")
+    has_value = any(row[c].strip() for c in ("A1c LabResult", "BP Systolic value", "BP Diastolic value"))
+    if row["Provider Type"] == "LAB" or row["LOINC code"].strip() or cpt in LAB_CPT:
+        return LAB_FEED
+    if (cpt.endswith("F") and has_value) or icd in CHART_HISTORY_ICD:
+        return EHR_CHART
+    if cpt in SCREENING_PROCEDURE_CPT:
+        digest = int(hashlib.md5(row["SourceTrackingNumber"].encode()).hexdigest(), 16)
+        return EHR_CHART if digest % 5 == 0 else CLAIMS
+    return CLAIMS
 
 
 # Short keyword names -> real spec column names (keeps the code below readable)
@@ -395,7 +430,12 @@ def add_extra_mess(w, rng, members, first_row):
     w.add(m, date(2025, 8, 8), "BP Diastolic", cpt="3079F", dbp=88)
 
 
-def main():
+def main(force=False):
+    """The dataset is FROZEN: this refuses to overwrite data/ unless run with --force."""
+    if (DATA_DIR / "clinical_extract.csv").exists() and not force:
+        print("data/ already exists and the dataset is frozen; nothing was changed.\n"
+              "To deliberately rebuild it, run:  python generate_data.py --force")
+        return
     rng = random.Random(SEED)
     DATA_DIR.mkdir(exist_ok=True)
     random_members = make_roster(rng)
@@ -421,4 +461,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(force="--force" in sys.argv)

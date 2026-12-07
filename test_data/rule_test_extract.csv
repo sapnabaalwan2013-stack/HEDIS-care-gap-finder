@@ -1,0 +1,95 @@
+MemberKey,Patient Name,Patient Date of Birth,SourceTrackingNumber,DOS,ICD9DxPri,CPTPx,RxProviderFlag,ICD10DxPri,A1c LabResult,Provider NPI/Identifier,BMI value,PHQ value,BP Systolic value,BP Diastolic value,Measure Identifier,Servicing Provider Name,PCP Flag,Provider Type,HCPC Code,SNOMED Code,Lab Unit,LOINC code,CVX Code,NDC Code,RxNorm Code,Medication quantity,Medication dosage,Data Source
+99900000005,"Mensah, Abena",05/10/1962,EHR-0002304,03/04/2019,,,0,Z90.13,,1023000364,,,,,Mastectomy History,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99900000002,"Brennan, Walter",12/31/1958,EHR-0000022,01/15/2026,,3078F,0,,,1013000245,,,,76,BP Diastolic,Ben Osei,Yes,DO,,,,,,,,,,EHR/chart
+99900000008,"Novak, Peter",09/09/1960,EHR-0002312,03/01/2025,,99214,0,I10,,1023000364,,,,,Office Visit,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99900000008,"Novak, Peter",09/09/1960,EHR-0002316,05/05/2025,,3044F,0,,6.9,1023000364,,,,,HbA1c Result,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99900000001,"Okafor, Grace",03/22/1970,EHR-0000003,11/01/2024,,3044F,0,,6.5,1023000364,,,,,HbA1c Result,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99900000001,"Okafor, Grace",03/22/1970,EHR-0000013,04/04/2025,,88141,0,,,1063000740,,,,,Pap Smear,Gina Holt,No,MD,,,,,,,,,,Lab feed
+99900000006,"Park, Mei",04/10/1980,EHR-0002307,10/01/2023,,77067,0,,,1053000621,,,,,Mammogram,Frank Adeyemi,No,MD,,,,,,,,,,EHR/chart
+99900000001,"Okafor, Grace",03/22/1970,EHR-0000010,03/03/2025,,82043,0,,,1073000869,,,,,Urine Albumin,Quest Lab Services,No,LAB,,,,,,,,,,Lab feed
+99900000001,"Okafor, Grace",03/22/1970,EHR-0000004,02/10/2025,,83036,0,,9.4,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99900000003,"Haddad, Nadia",07/01/1990,EHR-0000024,11/30/2022,,88141,0,,,1063000740,,,,,Pap Smear,Gina Holt,No,MD,,,,,,,,,,Lab feed
+99900000002,"Brennan, Walter",12/31/1958,EHR-0000016,03/14/2025,,3079F,0,,,1003000126,,,,84,BP Diastolic,Anna Whitfield,Yes,MD,,,,,,,,,,EHR/chart
+99900000002,"Brennan, Walter",12/31/1958,EHR-0000021,01/15/2026,,3074F,0,,,1013000245,,,118,,BP Systolic,Ben Osei,Yes,DO,,,,,,,,,,EHR/chart
+99900000002,"Brennan, Walter",12/31/1958,EHR-0000023,03/01/2016,,44388,0,,,1043000502,,,,,Colonoscopy,Elena Rossi,No,MD,,,,,,,,,,Claims
+99900000007,"Romero, Lucia",06/30/1984,EHR-0002309,02/02/2025,,77067,0,,,1053000621,,,,,Mammogram,Frank Adeyemi,No,MD,,,,,,,,,,Claims
+99900000004,"Lindqvist, Arne",02/14/1951,EHR-0000026,02/02/2025,,99214,0,E1165,,1023000364,,,,,Office Visit,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99900000002,"Brennan, Walter",12/31/1958,EHR-0000015,03/14/2025,,3075F,0,,,1023000364,,,132,,BP Systolic,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99900000003,"Haddad, Nadia",07/01/1990,EHR-0000025,06/15/2020,,87624,0,,,1063000740,,,,,HPV Test,Gina Holt,No,MD,,,,,,,,,,Lab feed
+99900000004,"Lindqvist, Arne",02/14/1951,EHR-0000027,02/02/2025,,99214,0,I10,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99900000007,"Romero, Lucia",06/30/1984,EHR-0002310,08/15/2024,,87624,0,,,1063000740,,,,,HPV Test,Gina Holt,No,MD,,,,,,,,,,Lab feed
+99900000008,"Novak, Peter",09/09/1960,EHR-0002318,05/05/2025,,3078F,0,,,1023000364,,,,78,BP Diastolic,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99900000002,"Brennan, Walter",12/31/1958,EHR-0000014,05/20/2024,,99214,0,I10,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99900000008,"Novak, Peter",09/09/1960,EHR-0002313,06/12/2023,,99214,0,N18.6,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99900000001,"Okafor, Grace",03/22/1970,EHR-0000009,03/03/2025,,80047,0,,,1073000869,,,,,eGFR,Quest Lab Services,No,LAB,,,,,,,,,,Lab feed
+99900000004,"Lindqvist, Arne",02/14/1951,EHR-0000029,10/02/2025,,,0,Z51.5,,1013000245,,,,,Palliative Care,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99900000001,"Okafor, Grace",03/22/1970,EHR-0000005,02/10/2025,,3046F,0,,9.4,1003000126,,,,,HbA1c Result,Anna Whitfield,Yes,MD,,,,,,,,,,EHR/chart
+99900000006,"Park, Mei",04/10/1980,EHR-0002308,02/12/2024,,88141,0,,,1063000740,,,,,Pap Smear,Gina Holt,No,MD,,,,,,,,,,Lab feed
+99900000001,"Okafor, Grace",03/22/1970,EHR-0000001,01/15/2025,,99213,0,E11.9,,1023000364,,,,,Office Visit,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99900000008,"Novak, Peter",09/09/1960,EHR-0002315,05/05/2025,,83036,0,,6.9,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99900000008,"Novak, Peter",09/09/1960,EHR-0002314,01/10/2025,,,0,Z99.2,,1023000364,,,,,Dialysis,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99900000005,"Mensah, Abena",05/10/1962,EHR-0002305,09/14/2020,,45378,0,,,1043000502,,,,,Colonoscopy,Elena Rossi,No,MD,,,,,,,,,,Claims
+99900000002,"Brennan, Walter",12/31/1958,EHR-0000019,2025-06-03,,3077F,0,,,1013000245,,,148,,BP Systolic,Ben Osei,Yes,DO,,,,,,,,,,EHR/chart
+99900000008,"Novak, Peter",09/09/1960,EHR-0002319,05/05/2025,,80047,0,,,1073000869,,,,,eGFR,Quest Lab Services,No,LAB,,,,,,,,,,Lab feed
+99900000001,"Okafor, Grace",03/22/1970,EHR-0000012,06/01/2024,,82270,0,,,1073000869,,,,,FOBT,Quest Lab Services,No,LAB,,,,,,,,,,Lab feed
+99900000006,"Park, Mei",04/10/1980,EHR-0002306,05/20/2021,,77067,0,,,1053000621,,,,,Mammogram,Frank Adeyemi,No,MD,,,,,,,,,,Claims
+99900000001,"Okafor, Grace",03/22/1970,EHR-0000007,09/20/2025,,3051F,0,,7.1,1003000126,,,,,HbA1c Result,Anna Whitfield,Yes,MD,,,,,,,,,,EHR/chart
+99900000008,"Novak, Peter",09/09/1960,EHR-0002311,03/01/2025,,99214,0,E11.22,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99900000002,"Brennan, Walter",12/31/1958,EHR-0000017,06/03/2025,,3077F,0,,,1003000126,,,152,,BP Systolic,Anna Whitfield,Yes,MD,,,,,,,,,,EHR/chart
+99900000001,"Okafor, Grace",03/22/1970,EHR-0000007,09/20/2025,,3051F,0,,7.1,1003000126,,,,,HbA1c Result,Anna Whitfield,Yes,MD,,,,,,,,,,EHR/chart
+99900000001,"Okafor, Grace",03/22/1970,EHR-0000002,11/01/2024,,83036,0,,6.5,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99900000001,"Okafor, Grace",03/22/1970,EHR-0000008,08/01/2024,,2023F,0,,,1033000483,,,,,Eye Exam,Derek Lau,No,OD,,,,,,,,,,Claims
+99900000002,"Brennan, Walter",12/31/1958,EHR-0000020,2025-06-03,,3080F,0,,,1003000126,,,,92,BP Diastolic,Anna Whitfield,Yes,MD,,,,,,,,,,EHR/chart
+99900000004,"Lindqvist, Arne",02/14/1951,EHR-0000028,04/22/2025,,83036,0,,,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99900000002,"Brennan, Walter",12/31/1958,EHR-0000018,06/03/2025,,3080F,0,,,1003000126,,,,95,BP Diastolic,Anna Whitfield,Yes,MD,,,,,,,,,,EHR/chart
+99900000008,"Novak, Peter",09/09/1960,EHR-0002317,05/05/2025,,3074F,0,,,1023000364,,,128,,BP Systolic,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99900000001,"Okafor, Grace",03/22/1970,EHR-0000011,03/10/2025,,82570,0,,,1073000869,,,,,Urine Creatinine,Quest Lab Services,No,LAB,,,,,,,,,,Lab feed
+99900000001,"Okafor, Grace",03/22/1970,EHR-0000006,09/20/2025,,83036,0,,7.1,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99800000001,"Test, GSD Latest High",01/10/1965,TST-00001,02/01/2025,,99214,0,E11.9,,1003000126,,,,,Office Visit,Anna Whitfield,Yes,MD,,,,,,,,,,Claims
+99800000001,"Test, GSD Latest High",01/10/1965,TST-00002,03/01/2025,,83036,0,,7.5,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99800000001,"Test, GSD Latest High",01/10/1965,TST-00003,03/01/2025,,3051F,0,,7.5,1013000245,,,,,HbA1c Result,Ben Osei,Yes,DO,,,,,,,,,,EHR/chart
+99800000001,"Test, GSD Latest High",01/10/1965,TST-00004,08/15/2025,,83036,0,,9.2,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99800000001,"Test, GSD Latest High",01/10/1965,TST-00005,08/15/2025,,3046F,0,,9.2,1023000364,,,,,HbA1c Result,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99800000002,"Test, GSD CPT II Only",06/06/1970,TST-00006,01/15/2025,,99214,0,E11.9,,1023000364,,,,,Office Visit,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99800000002,"Test, GSD CPT II Only",06/06/1970,TST-00007,05/05/2025,,3051F,0,,,1013000245,,,,,HbA1c Result,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99800000003,"Test, Diabetic Age 76",03/03/1949,TST-00008,03/03/2025,,99214,0,E11.9,,1003000126,,,,,Office Visit,Anna Whitfield,Yes,MD,,,,,,,,,,Claims
+99800000003,"Test, Diabetic Age 76",03/03/1949,TST-00009,04/04/2025,,83036,0,,6.0,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99800000003,"Test, Diabetic Age 76",03/03/1949,TST-00010,04/04/2025,,3044F,0,,6.0,1003000126,,,,,HbA1c Result,Anna Whitfield,Yes,MD,,,,,,,,,,EHR/chart
+99800000004,"Test, CBP Latest Controlled",09/09/1975,TST-00011,01/20/2025,,99214,0,I10,,1023000364,,,,,Office Visit,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99800000004,"Test, CBP Latest Controlled",09/09/1975,TST-00012,04/01/2025,,3077F,0,,,1023000364,,,150,,BP Systolic,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99800000004,"Test, CBP Latest Controlled",09/09/1975,TST-00013,04/01/2025,,3080F,0,,,1023000364,,,,95,BP Diastolic,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99800000004,"Test, CBP Latest Controlled",09/09/1975,TST-00014,10/10/2025,,3074F,0,,,1013000245,,,128,,BP Systolic,Ben Osei,Yes,DO,,,,,,,,,,EHR/chart
+99800000004,"Test, CBP Latest Controlled",09/09/1975,TST-00015,10/10/2025,,3079F,0,,,1003000126,,,,82,BP Diastolic,Anna Whitfield,Yes,MD,,,,,,,,,,EHR/chart
+99800000005,"Test, CBP Dx After June",02/02/1980,TST-00016,08/01/2025,,99214,0,I10,,1023000364,,,,,Office Visit,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99800000005,"Test, CBP Dx After June",02/02/1980,TST-00017,09/09/2025,,3077F,0,,,1023000364,,,150,,BP Systolic,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99800000005,"Test, CBP Dx After June",02/02/1980,TST-00018,09/09/2025,,3080F,0,,,1003000126,,,,100,BP Diastolic,Anna Whitfield,Yes,MD,,,,,,,,,,EHR/chart
+99800000006,"Test, CBP CPT II Only",05/05/1972,TST-00019,03/03/2024,,99214,0,I10,,1023000364,,,,,Office Visit,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99800000006,"Test, CBP CPT II Only",05/05/1972,TST-00020,07/07/2025,,3075F,0,,,1013000245,,,,,BP Systolic,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99800000006,"Test, CBP CPT II Only",05/05/1972,TST-00021,07/07/2025,,3079F,0,,,1013000245,,,,,BP Diastolic,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99800000007,"Test, KED LOINC Eye 92229",08/08/1968,TST-00022,01/05/2025,,99214,0,E11.9,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99800000007,"Test, KED LOINC Eye 92229",08/08/1968,TST-00023,02/02/2025,,83036,0,,6.4,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99800000007,"Test, KED LOINC Eye 92229",08/08/1968,TST-00024,02/02/2025,,3044F,0,,6.4,1023000364,,,,,HbA1c Result,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99800000007,"Test, KED LOINC Eye 92229",08/08/1968,TST-00025,02/02/2025,,80047,0,,,1073000869,,,,,eGFR,Quest Lab Services,No,LAB,,,,,,,,,,Lab feed
+99800000007,"Test, KED LOINC Eye 92229",08/08/1968,TST-00026,02/02/2025,,,0,,,1073000869,,,,,uACR,Quest Lab Services,No,LAB,,,,9318-7,,,,,,Lab feed
+99800000007,"Test, KED LOINC Eye 92229",08/08/1968,TST-00027,06/06/2025,,92229,0,,,1033000483,,,,,Eye Exam,Derek Lau,No,OD,,,,,,,,,,Claims
+99800000008,"Test, KED Pair 4 Days",11/11/1960,TST-00028,02/10/2025,,99214,0,E11.9,,1003000126,,,,,Office Visit,Anna Whitfield,Yes,MD,,,,,,,,,,Claims
+99800000008,"Test, KED Pair 4 Days",11/11/1960,TST-00029,06/01/2025,,80047,0,,,1073000869,,,,,eGFR,Quest Lab Services,No,LAB,,,,,,,,,,Lab feed
+99800000008,"Test, KED Pair 4 Days",11/11/1960,TST-00030,06/01/2025,,82043,0,,,1073000869,,,,,Urine Albumin,Quest Lab Services,No,LAB,,,,,,,,,,Lab feed
+99800000008,"Test, KED Pair 4 Days",11/11/1960,TST-00031,06/05/2025,,82570,0,,,1073000869,,,,,Urine Creatinine,Quest Lab Services,No,LAB,,,,,,,,,,Lab feed
+99800000008,"Test, KED Pair 4 Days",11/11/1960,TST-00032,05/05/2024,,2022F,0,,,1033000483,,,,,Eye Exam,Derek Lau,No,OD,,,,,,,,,,Claims
+99800000009,"Test, Hospice",04/04/1959,TST-00033,01/09/2025,,99214,0,E11.9,,1023000364,,,,,Office Visit,Clara Jimenez,Yes,NP,,,,,,,,,,Claims
+99800000009,"Test, Hospice",04/04/1959,TST-00034,06/06/2024,,99214,0,I10,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99800000009,"Test, Hospice",04/04/1959,TST-00035,02/02/2025,,83036,0,,7.0,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99800000009,"Test, Hospice",04/04/1959,TST-00036,02/02/2025,,3051F,0,,7.0,1013000245,,,,,HbA1c Result,Ben Osei,Yes,DO,,,,,,,,,,EHR/chart
+99800000009,"Test, Hospice",04/04/1959,TST-00037,04/04/2025,,99377,0,,,1003000126,,,,,Hospice,Anna Whitfield,Yes,MD,,,,,,,,,,Claims
+99800000010,"Test, Hysterectomy",07/07/1978,TST-00038,05/05/2015,,,0,Z90.710,,1023000364,,,,,Hysterectomy History,Clara Jimenez,Yes,NP,,,,,,,,,,EHR/chart
+99800000010,"Test, Hysterectomy",07/07/1978,TST-00039,03/03/2025,,82270,0,,,1073000869,,,,,FOBT,Quest Lab Services,No,LAB,,,,,,,,,,Lab feed
+99800000011,"Test, Mammo Day Before Window",07/07/1951,TST-00040,09/30/2023,,77067,0,,,1053000621,,,,,Mammogram,Frank Adeyemi,No,MD,,,,,,,,,,EHR/chart
+99800000011,"Test, Mammo Day Before Window",07/07/1951,TST-00041,01/15/2023,,81528,0,,,1073000869,,,,,Cologuard,Quest Lab Services,No,LAB,,,,,,,,,,Lab feed
+99800000012,"Test, Colorectal Cancer",01/20/1958,TST-00042,02/02/2020,,,0,C18.9,,1003000126,,,,,Colon Cancer,Anna Whitfield,Yes,MD,,,,,,,,,,Claims
+99800000012,"Test, Colorectal Cancer",01/20/1958,TST-00043,04/04/2024,,45378,0,,,1043000502,,,,,Colonoscopy,Elena Rossi,No,MD,,,,,,,,,,EHR/chart
+99800000013,"Test, Age 44 Mammogram",10/10/1981,TST-00044,05/05/2025,,77065,0,,,1053000621,,,,,Mammogram,Frank Adeyemi,No,MD,,,,,,,,,,Claims
+99800000013,"Test, Age 44 Mammogram",10/10/1981,TST-00045,05/05/2025,,88141,0,,,1063000740,,,,,Pap Smear,Gina Holt,No,MD,,,,,,,,,,Lab feed
+99800000014,"Test, Pap Before Age 21",05/05/2003,TST-00046,02/01/2023,,88141,0,,,1063000740,,,,,Pap Smear,Gina Holt,No,MD,,,,,,,,,,Lab feed
+99800000015,"Test, A1c No Result",12/12/1970,TST-00047,01/01/2025,,99214,0,E11.9,,1003000126,,,,,Office Visit,Anna Whitfield,Yes,MD,,,,,,,,,,Claims
+99800000015,"Test, A1c No Result",12/12/1970,TST-00048,04/04/2025,,83036,0,,,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed

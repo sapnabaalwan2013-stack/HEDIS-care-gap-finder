@@ -1,0 +1,24 @@
+MemberKey,Name,Where it lives,Added,Measures tested,What it tests
+99900000001,"Okafor, Grace",Main dataset + rule-test fixture,"v1 (Dec 3, 2026)","GSD, EED, KED, BCS-E, COL-E, CCS-E","Most-recent A1c, prior-year negative eye exam, 7-day uACR pair, 2024 FOBT; has a duplicate row"
+99900000002,"Brennan, Walter",Main dataset + rule-test fixture,"v1 (Dec 3, 2026)","CBP, COL-E","Two BPs same day (lowest of each), 2026 reading ignored, Dec 31 birthday, 2016 colonoscopy"
+99900000003,"Haddad, Nadia",Main dataset + rule-test fixture,"v1 (Dec 3, 2026)",CCS-E,Pap older than 3 years; HPV at age 29
+99900000004,"Lindqvist, Arne",Main dataset + rule-test fixture,"v1 (Dec 3, 2026)","GSD, CBP, EED, KED, COL-E",Palliative care exclusion; A1c with no result
+99900000005,"Mensah, Abena",Main dataset + rule-test fixture,"v2 (Dec 7, 2026)","BCS-E, COL-E, CCS-E",Bilateral mastectomy exclusion
+99900000006,"Park, Mei",Main dataset + rule-test fixture,"v2 (Dec 7, 2026)","BCS-E, COL-E, CCS-E",Mammogram on first day of look-back; BCS-E group 42-51
+99900000007,"Romero, Lucia",Main dataset + rule-test fixture,"v2 (Dec 7, 2026)","BCS-E, CCS-E",Age 41: not in BCS-E 42-74; HPV at 40
+99900000008,"Novak, Peter",Main dataset + rule-test fixture,"v2 (Dec 7, 2026)","GSD, CBP, EED, KED, COL-E",ESRD/dialysis excludes CBP and KED only
+99800000001,"Test, GSD Latest High",Rule-test fixture only (test_data/),"v3 (Dec 7, 2026)",GSD,Most recent A1c (9.2) wins over an earlier 7.5
+99800000002,"Test, GSD CPT II Only",Rule-test fixture only (test_data/),"v3 (Dec 7, 2026)",GSD,CPT II 3051F with no value counts as controlled
+99800000003,"Test, Diabetic Age 76",Rule-test fixture only (test_data/),"v3 (Dec 7, 2026)","GSD, EED, KED","Age 76: out of GSD/EED (18-75), in KED (18-85)"
+99800000004,"Test, CBP Latest Controlled",Rule-test fixture only (test_data/),"v3 (Dec 7, 2026)",CBP,Latest BP controlled after an earlier high one
+99800000005,"Test, CBP Dx After June",Rule-test fixture only (test_data/),"v3 (Dec 7, 2026)",CBP,Hypertension dx after 6/30/2025: not in CBP
+99800000006,"Test, CBP CPT II Only",Rule-test fixture only (test_data/),"v3 (Dec 7, 2026)",CBP,BP CPT II codes with no values
+99800000007,"Test, KED LOINC Eye 92229",Rule-test fixture only (test_data/),"v3 (Dec 7, 2026)","KED, EED, GSD",uACR by LOINC; autonomous eye exam 92229
+99800000008,"Test, KED Pair 4 Days",Rule-test fixture only (test_data/),"v3 (Dec 7, 2026)","KED, EED",Albumin/creatinine exactly 4 days apart; 2022F prior year does not count
+99800000009,"Test, Hospice",Rule-test fixture only (test_data/),"v3 (Dec 7, 2026)","GSD, CBP, EED, KED, BCS-E, COL-E",Hospice excludes from every measure
+99800000010,"Test, Hysterectomy",Rule-test fixture only (test_data/),"v3 (Dec 7, 2026)","CCS-E, COL-E",Hysterectomy Z90.710 excludes from CCS-E; FOBT 2025
+99800000011,"Test, Mammo Day Before Window",Rule-test fixture only (test_data/),"v3 (Dec 7, 2026)","BCS-E, COL-E",Mammogram on 9/30/2023 misses the 10/1/2023 look-back; Cologuard 2023
+99800000012,"Test, Colorectal Cancer",Rule-test fixture only (test_data/),"v3 (Dec 7, 2026)",COL-E,Colorectal cancer C18.9 excludes
+99800000013,"Test, Age 44 Mammogram",Rule-test fixture only (test_data/),"v3 (Dec 7, 2026)","BCS-E, COL-E, CCS-E","Age 44: in BCS-E (group 42-51), not COL-E"
+99800000014,"Test, Pap Before Age 21",Rule-test fixture only (test_data/),"v3 (Dec 7, 2026)",CCS-E,Pap at age 19 does not count
+99800000015,"Test, A1c No Result",Rule-test fixture only (test_data/),"v3 (Dec 7, 2026)",GSD,A1c test with blank result = not controlled

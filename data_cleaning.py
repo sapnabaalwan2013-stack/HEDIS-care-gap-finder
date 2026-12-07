@@ -8,6 +8,7 @@ values. Each fix below is recorded in a data-quality log so nothing is silently
 changed - the dashboard shows this log on its "Data quality" tab.
 """
 
+import re
 from datetime import date, datetime
 from pathlib import Path
 
@@ -21,6 +22,13 @@ DATA_DIR = Path(__file__).parent / "data"
 SBP_RANGE = (50, 300)
 DBP_RANGE = (20, 200)
 A1C_RANGE = (3.0, 20.0)
+
+# ICD-10-CM shape once the period is removed: letter, 2 digits, then up to 4 letters/digits
+ICD10_PATTERN = re.compile(r"^[A-Z][0-9]{2}[0-9A-Z]{0,4}$")
+
+# Rejection categories shown on the Tech view "Rejected records" table
+BAD_DATE, MISSING_VALUE, UNKNOWN_CODE = "Bad date", "Missing value", "Unknown code"
+DUPLICATE, UNKNOWN_MEMBER = "Duplicate", "Unknown member"
 
 
 def parse_date(value):
@@ -76,6 +84,35 @@ class QualityLog:
                                                  "Detail", "Action taken"])
 
 
+REJECTED_COLUMNS = ["Category", "Reason", "MemberKey", "SourceTrackingNumber", "DOS (as received)",
+                    "Measure Identifier", "CPTPx", "ICD10DxPri", "LOINC code", "Data Source",
+                    "Patient Name"]
+
+
+class RejectedRows:
+    """Rows dropped while loading, kept in full with the reason, for audit."""
+
+    def __init__(self, log):
+        self.items = []
+        self.log = log
+
+    def add(self, category, reason, raw_row):
+        self.items.append({"Category": category, "Reason": reason,
+                           "MemberKey": raw_row["MemberKey"],
+                           "SourceTrackingNumber": raw_row["SourceTrackingNumber"],
+                           "DOS (as received)": raw_row["DOS"],
+                           "Measure Identifier": raw_row["Measure Identifier"],
+                           "CPTPx": raw_row["CPTPx"], "ICD10DxPri": raw_row["ICD10DxPri"],
+                           "LOINC code": raw_row["LOINC code"],
+                           "Data Source": raw_row.get("Data Source", ""),
+                           "Patient Name": raw_row["Patient Name"]})
+        self.log.add(f"Row rejected: {category.lower()}", raw_row["MemberKey"],
+                     raw_row["SourceTrackingNumber"], detail=reason, action="Row dropped")
+
+    def to_frame(self):
+        return pd.DataFrame(self.items, columns=REJECTED_COLUMNS)
+
+
 def load_members(path, log):
     raw = pd.read_csv(path, dtype=str, keep_default_na=False)
     rows = []
@@ -97,14 +134,15 @@ def load_members(path, log):
     return members
 
 
-def load_clinical(path, members, log):
+def load_clinical(path, members, log, rejected):
     raw = pd.read_csv(path, dtype=str, keep_default_na=False)
+    if "Data Source" not in raw.columns:          # older extracts without lineage
+        raw["Data Source"] = "Unknown"
 
     # 1) Exact duplicate rows
     dup_mask = raw.duplicated(keep="first")
     for _, r in raw[dup_mask].iterrows():
-        log.add("Duplicate row", r["MemberKey"], r["SourceTrackingNumber"],
-                detail="Identical row received more than once", action="Kept one copy")
+        rejected.add(DUPLICATE, "Identical row received more than once (first copy kept)", r)
     raw = raw[~dup_mask]
 
     known = set(members["MemberKey"])
@@ -115,27 +153,44 @@ def load_clinical(path, members, log):
 
         # 2) Member must be on the roster
         if key not in known:
-            log.add("Member not on roster", key, src, detail=r["Patient Name"],
-                    action="Row ignored (cannot attribute to a plan member)")
+            rejected.add(UNKNOWN_MEMBER, f"MemberKey {key} is not on the member roster, so the row "
+                         "cannot be attributed to a plan member", r)
             continue
 
-        # 3) Date of service must be readable
+        # 3) Date of service must be present and readable
+        if not r["DOS"].strip():
+            rejected.add(MISSING_VALUE, "Date of service is blank; a service with no date cannot "
+                         "count toward any measure", r)
+            continue
         dos = parse_date(r["DOS"])
         if dos is None:
-            log.add("Missing/invalid date of service", key, src, detail=r["DOS"] or "(blank)",
-                    action="Row ignored (a service with no date cannot count toward any measure)")
+            rejected.add(BAD_DATE, f"Date of service '{r['DOS']}' is not a real date "
+                         "(expected MM/DD/YYYY)", r)
+            continue
+
+        # 4) Diagnosis code must look like ICD-10 (e.g. 'I1O' typed with a letter O is rejected)
+        icd = clean_code(r["ICD10DxPri"])
+        if icd and not ICD10_PATTERN.match(icd):
+            rejected.add(UNKNOWN_CODE, f"ICD-10 code '{r['ICD10DxPri']}' is not a valid ICD-10 code "
+                         "(wrong format), so the row cannot be matched to any value set", r)
+            continue
+
+        # 5) A row must carry at least one code or result to be evidence of anything
+        if not any(r[c].strip() for c in ("CPTPx", "ICD10DxPri", "LOINC code", "SNOMED Code",
+                                          "A1c LabResult", "BP Systolic value", "BP Diastolic value")):
+            rejected.add(MISSING_VALUE, "Row has no code and no result value", r)
             continue
         if "-" in r["DOS"]:
             log.add("Non-standard date format", key, src, detail=r["DOS"],
                     action="Converted from YYYY-MM-DD")
 
-        # 4) DOB on the row should match the roster
+        # 6) DOB on the row should match the roster
         row_dob = parse_date(r["Patient Date of Birth"])
         if row_dob and dob_lookup.get(key) and row_dob != dob_lookup[key]:
             log.add("DOB mismatch vs roster", key, src, detail=r["Patient Date of Birth"],
                     action="Roster DOB used")
 
-        # 5) Numeric values
+        # 7) Numeric values
         a1c = to_number(r["A1c LabResult"])
         if r["A1c LabResult"].strip().endswith("%"):
             log.add("A1c value stored as text", key, src, detail=r["A1c LabResult"],
@@ -173,18 +228,12 @@ def load_clinical(path, members, log):
             "Provider NPI": r["Provider NPI/Identifier"].strip(),
             "Provider Type": r["Provider Type"].strip(),
             "PCP Flag": r["PCP Flag"].strip(),
+            "Data Source": r["Data Source"].strip() or "Unknown",
         })
 
     clinical = pd.DataFrame(rows)
 
-    # 6) Diagnosis codes that don't look like ICD-10 (e.g. 'I1O' typed with a letter O)
-    for _, r in clinical[clinical["ICD10"] != ""].iterrows():
-        code = r["ICD10"]
-        if not (code[0].isalpha() and code[1:3].isdigit()):
-            log.add("Malformed ICD-10 code", r["MemberKey"], r["SourceTrackingNumber"],
-                    detail=code, action="Code will not match any value set")
-
-    # 7) BP rows where only one half of the reading arrived for that date
+    # 8) BP rows where only one half of the reading arrived for that date
     bp = clinical[(clinical["SBP"].notna()) | (clinical["DBP"].notna())]
     for (key, dos), g in bp.groupby(["MemberKey", "DOS"]):
         if g["SBP"].notna().any() != g["DBP"].notna().any():
@@ -196,9 +245,10 @@ def load_clinical(path, members, log):
     return clinical.sort_values(["MemberKey", "DOS"]).reset_index(drop=True)
 
 
-def load_all(data_dir=DATA_DIR):
-    """Returns (members, clinical, quality_log_dataframe)."""
+def load_all(data_dir=DATA_DIR, members_file="members.csv", extract_file="clinical_extract.csv"):
+    """Returns (members, clinical, quality_log, rejected_rows) as DataFrames."""
     log = QualityLog()
-    members = load_members(Path(data_dir) / "members.csv", log)
-    clinical = load_clinical(Path(data_dir) / "clinical_extract.csv", members, log)
-    return members, clinical, log.to_frame()
+    rejected = RejectedRows(log)
+    members = load_members(Path(data_dir) / members_file, log)
+    clinical = load_clinical(Path(data_dir) / extract_file, members, log, rejected)
+    return members, clinical, log.to_frame(), rejected.to_frame()

@@ -122,13 +122,18 @@ def matched_code(row, code_set):
     return "?"
 
 
+def sources(df):
+    """'Lab feed + EHR/chart' - the data sources behind a set of rows."""
+    return " + ".join(sorted(set(df["Data Source"]))) if len(df) else ""
+
+
 def describe(hits, code_set=None, limit=4):
     """'E11.9 on 2025-01-15 (EHR-0000001); ...' - newest first, de-duplicated."""
     if hits.empty:
         return "None found"
     parts = []
     for _, r in hits.sort_values("DOS", ascending=False).iterrows():
-        text = f"{matched_code(r, code_set)} on {fmt(r['DOS'])} ({r['SourceTrackingNumber']})"
+        text = f"{matched_code(r, code_set)} on {fmt(r['DOS'])} ({r['SourceTrackingNumber']} · {r['Data Source']})"
         if text not in parts:
             parts.append(text)
     extra = f"; +{len(parts) - limit} more" if len(parts) > limit else ""
@@ -174,8 +179,11 @@ class Trace:
         self.steps.append({"Stage": stage, "Check": check, "Data found": data, "Outcome": outcome})
         return outcome == PASS
 
-    def finish(self, status, reason, evidence_date=None):
-        return {"Status": status, "Reason": reason, "Evidence date": evidence_date, "Steps": self.steps}
+    def finish(self, status, reason, evidence_date=None, out_of_control=False):
+        """out_of_control: an open gap whose latest result is above goal (HbA1c >= 8%,
+        BP >= 140/90) - used by the Business view priority score."""
+        return {"Status": status, "Reason": reason, "Evidence date": evidence_date,
+                "Out of control": out_of_control, "Steps": self.steps}
 
     def skip_numerator(self, label):
         self.add(NUMER, label, "Skipped: the member is excluded, so the numerator is not assessed", SKIPPED)
@@ -271,7 +279,8 @@ def gsd(member, rows):
         out = []
         for d, day in df.groupby("DOS"):
             vals = day["A1c"].dropna()
-            out.append(f"{fmt(d)} = {vals.min():g}%" if len(vals) else f"{fmt(d)} = no value")
+            shown = f"{vals.min():g}%" if len(vals) else "no value"
+            out.append(f"{fmt(d)} = {shown} [{sources(day)}]")
         return "; ".join(out)
 
     ignored = "; ".join(x for x in [
@@ -294,22 +303,24 @@ def gsd(member, rows):
         v = values.min()
         ok = v < 8.0
         t.add(NUMER, check, f"Most recent test {fmt(last_date)}: {', '.join(f'{x:g}%' for x in values)} "
-              f"-> {v:g}%", PASS if ok else FAIL)
+              f"-> {v:g}% [source: {sources(day[day['A1c'].notna()])}]", PASS if ok else FAIL)
         if ok:
             return t.finish(CLOSED, f"Last HbA1c {v:g}% on {fmt(last_date)} (under 8%)", last_date)
-        return t.finish(OPEN, f"Last HbA1c {v:g}% on {fmt(last_date)} (8% or higher)", last_date)
+        return t.finish(OPEN, f"Last HbA1c {v:g}% on {fmt(last_date)} (8% or higher)", last_date,
+                        out_of_control=True)
     # No numeric value -> fall back to the CPT Category II result code (spec row 17)
     cpt2 = sorted(set(day["CPT"]) & set(A1C_CPT2))
     if cpt2:
         code = next((c for c in cpt2 if c in A1C_CPT2_CONTROLLED), cpt2[0])
         ok = code in A1C_CPT2_CONTROLLED
-        t.add(NUMER, check, f"Most recent test {fmt(last_date)} has no value; CPT II {code} = {A1C_CPT2[code]}",
-              PASS if ok else FAIL)
+        t.add(NUMER, check, f"Most recent test {fmt(last_date)} has no value; CPT II {code} = {A1C_CPT2[code]} "
+              f"[source: {sources(day[day['CPT'] == code])}]", PASS if ok else FAIL)
         return t.finish(CLOSED if ok else OPEN,
-                        f"Last HbA1c {A1C_CPT2[code]} on {fmt(last_date)} (code {code})", last_date)
+                        f"Last HbA1c {A1C_CPT2[code]} on {fmt(last_date)} (code {code})", last_date,
+                        out_of_control=not ok)
     # NCQA: a test with no result counts as not controlled
     t.add(NUMER, check, f"Most recent test {fmt(last_date)} has no result value and no CPT II code "
-          "(NCQA: counts as not controlled)", FAIL)
+          f"(NCQA: counts as not controlled) [source: {sources(day)}]", FAIL)
     return t.finish(OPEN, f"HbA1c on {fmt(last_date)} has no result value", last_date)
 
 
@@ -351,26 +362,28 @@ def cbp(member, rows):
             if len(sbp_vals) > 1 or len(dbp_vals) > 1:
                 detail = (f" (systolic {', '.join(f'{x:g}' for x in sorted(sbp_vals))}; "
                           f"diastolic {', '.join(f'{x:g}' for x in sorted(dbp_vals))})")
-            readings.append((dos, s_txt, d_txt, s_ok and d_ok, detail))
+            day_bp = day[day["SBP"].notna() | day["DBP"].notna() | day["CPT"].isin(
+                SBP_CPT2_UNDER_140 | SBP_CPT2_140_PLUS | DBP_CPT2_UNDER_90 | DBP_CPT2_90_PLUS)]
+            readings.append((dos, s_txt, d_txt, s_ok and d_ok, detail, sources(day_bp)))
         elif s_txt or d_txt:
             notes.append(f"{fmt(dos)} incomplete ({'systolic' if s_txt else 'diastolic'} only)")
     outside = rows[(rows["DOS"] > MY_END) & (rows["SBP"].notna() | rows["DBP"].notna())]
     if len(outside):
         notes.append(f"ignored after {MY}: {', '.join(sorted({fmt(d) for d in outside['DOS']}))}")
 
-    listing = "; ".join(f"{fmt(d)} {s}/{dd}" for d, s, dd, _, _ in readings) or "None in 2025"
+    listing = "; ".join(f"{fmt(d)} {s}/{dd} [{src}]" for d, s, dd, _, _, src in readings) or "None in 2025"
     if notes:
         listing += f" ({'; '.join(notes)})"
     if not t.add(NUMER, f"Complete BP reading (systolic + diastolic) during {MY}", listing,
                  PASS if readings else FAIL):
         return t.finish(OPEN, f"No complete BP reading in {MY}")
 
-    dos, s_txt, d_txt, ok, detail = max(readings, key=lambda r: r[0])   # most recent date
+    dos, s_txt, d_txt, ok, detail, src = max(readings, key=lambda r: r[0])   # most recent date
     t.add(NUMER, "Most recent reading below 140/90 (lowest systolic and diastolic that day)",
-          f"{fmt(dos)}: {s_txt}/{d_txt}{detail}", PASS if ok else FAIL)
+          f"{fmt(dos)}: {s_txt}/{d_txt}{detail} [source: {src}]", PASS if ok else FAIL)
     if ok:
         return t.finish(CLOSED, f"Last BP {s_txt}/{d_txt} on {fmt(dos)} (under 140/90)", dos)
-    return t.finish(OPEN, f"Last BP {s_txt}/{d_txt} on {fmt(dos)}", dos)
+    return t.finish(OPEN, f"Last BP {s_txt}/{d_txt} on {fmt(dos)}", dos, out_of_control=True)
 
 
 def eed(member, rows):
@@ -427,10 +440,13 @@ def ked(member, rows):
                      PASS if len(egfr) else FAIL)
     parts = []
     if len(uacr_rows):
-        parts.append(f"uACR LOINC 9318-7 on {', '.join(fmt(d) for d in sorted(uacr_rows['DOS']))}")
+        parts.append(f"uACR LOINC 9318-7 on {', '.join(fmt(d) for d in sorted(uacr_rows['DOS']))} "
+                     f"[{sources(uacr_rows)}]")
     if alb or cre:
+        pair_rows = rows_with(rows, URINE_ALBUMIN_CPT | URINE_CREATININE_CPT, MY_START, MY_END)
         parts.append(f"urine albumin 82043: {', '.join(fmt(d) for d in alb) or 'none'}; "
-                     f"urine creatinine 82570: {', '.join(fmt(d) for d in cre) or 'none'}")
+                     f"urine creatinine 82570: {', '.join(fmt(d) for d in cre) or 'none'} "
+                     f"[{sources(pair_rows)}]")
         if alb and cre:
             gap = min(abs((a - c).days) for a in alb for c in cre)
             parts.append(f"closest pair {gap} day(s) apart ({'within' if gap <= 4 else 'over'} the 4-day limit)")
@@ -550,8 +566,13 @@ def ccs(member, rows):
     pap = rows_with(rows, CERVICAL_CYTOLOGY_CPT, end=MY_END)
     pap_adult = at_least_age(pap, dob, 21)                              # NCQA: age 21+ at test
     pap_ok = pap_adult[pap_adult["DOS"] >= date(MY - 2, 1, 1)]
+    pap_young = in_window(pap, date(MY - 2, 1, 1)).loc[lambda d: ~d.index.isin(pap_adult.index)]
     data = describe(pap_ok, CERVICAL_CYTOLOGY_CPT)
-    if pap_ok.empty and len(pap):
+    if pap_ok.empty and len(pap_young):
+        last = pap_young["DOS"].max()
+        data = (f"Pap on {fmt(last)} does not count: member was {age_on(dob, last)} on that date "
+                "(must be 21+)")
+    elif pap_ok.empty and len(pap):
         data = f"None in window; older Pap {describe(pap, CERVICAL_CYTOLOGY_CPT)} is before {MY - 2}"
     t.add(NUMER, f"Cervical cytology / Pap (88141) {MY - 2}-{MY}, at age 21+", data,
           PASS if len(pap_ok) else FAIL)
@@ -578,7 +599,9 @@ def ccs(member, rows):
         return t.finish(CLOSED, f"{name} on {fmt(d)}", d)
 
     parts = []
-    if len(pap):
+    if len(pap_young):
+        parts.append(f"Pap {fmt(pap_young['DOS'].max())} was before age 21")
+    elif len(pap):
         parts.append(f"last Pap {fmt(pap['DOS'].max())} is older than 3 years")
     if len(hpv):
         last_hpv = hpv["DOS"].max()
@@ -597,7 +620,7 @@ MEASURE_FUNCTIONS = {"GSD": gsd, "CBP": cbp, "EED": eed, "KED": ked,
                      "BCS-E": bcs, "COL-E": col, "CCS-E": ccs}
 
 RESULT_COLUMNS = ["MemberKey", "Name", "Age", "Gender", "Measure", "Measure name", "Status",
-                  "Reason", "Evidence date", "Reporting group", "Steps"]
+                  "Reason", "Evidence date", "Reporting group", "Out of control", "Steps"]
 
 
 def evaluate(members, clinical):

@@ -35,31 +35,40 @@ data-quality fix is logged, and every result can be traced back to source rows.
 ## 2. How it works
 
 ```
-generate_data.py ──► data/members.csv            (roster: who we're responsible for)
-                 └─► data/clinical_extract.csv   (EHR rows, 28-column CDI layout)
+data/members.csv            (roster: who we're responsible for)          ┐  FROZEN dataset
+data/clinical_extract.csv   (28 CDI columns + Data Source: Claims /      ┘  (not regenerated)
+                             Lab feed / EHR-chart)
                               │
                               ▼
-                     data_cleaning.py   standardise dates & codes, drop duplicates,
-                              │         reject impossible values, compute age; log everything
+                     data_cleaning.py   standardise dates & codes, compute age, log every fix;
+                              │         REJECT rows with a bad date, missing value, unknown code,
+                              │         duplicate or unknown member (kept for audit)
                               ▼
-                       measures.py      denominator → exclusions → numerator → reason
+                       measures.py      denominator → exclusions → numerator → reason + audit trail
                               │
+                    ┌─────────┴──────────┐
+                    ▼                    ▼
+              business.py           rule_tests.py ◄── test_data/ (hand-built test members
+      (goals, providers, priority)         │                      + expected results)
+                    └─────────┬──────────┘
                               ▼
-                          app.py        Streamlit dashboard (tiles, gap table, member
-                                        detail, data-quality log, CSV download)
+                          app.py        Streamlit dashboard
 ```
 
 ### Files
 
 | File | What it does, in plain English |
 |---|---|
-| `generate_data.py` | Creates the fake data, deliberately messy. Includes 4 hand-built "check" members. Fixed seed, so it produces the same files every run. |
-| `data/members.csv` | The member roster: ID, name, date of birth, gender. |
-| `data/clinical_extract.csv` | One row per clinical service, using the 28 columns from the spec's "Inbound Extract" sheet. |
-| `data_cleaning.py` | Reads both files, fixes what can be fixed, sets aside what can't, and records every issue in a data-quality log. |
+| `generate_data.py` | How the fake, deliberately messy data was made (fixed seed), including the data-source rules. **The dataset is frozen:** it refuses to overwrite `data/` unless run with `--force`. |
+| `data/members.csv` | The member roster: ID, name, date of birth, gender (408 members). |
+| `data/clinical_extract.csv` | One row per clinical service (2,332 rows): the 28 columns from the spec's "Inbound Extract" sheet **plus `Data Source`** (Claims, Lab feed or EHR/chart). |
+| `data_cleaning.py` | Reads both files, fixes what can be fixed, **rejects** rows it can't use (with the reason), and records every issue in a data-quality log. |
 | `measures.py` | The HEDIS rules. One function per measure returns *Open gap / Closed / Excluded*, a reason, an evidence date, and an **audit trail**: every check made, with the data found and Pass/Fail. |
+| `business.py` | Business view arithmetic: provider attribution, gaps to goal, provider scorecard, priority score. |
+| `rule_tests.py` | Runs the hand-built test members in `test_data/` through the measure engine and compares every result with its expected answer. |
+| `test_data/` | **Test members, clearly labeled.** `TEST_MEMBERS.csv` is the registry of every test member (where it lives, what it tests); `expected_results.csv` holds the hand-worked answers. See `test_data/README.md`. |
 | `app.py` | The Streamlit dashboard. |
-| `test_measures.py` | Checks the rules against the 8 hand-worked members (see section 5). `--explain` prints the step-by-step explanation for 3 members per measure. |
+| `test_measures.py` | All automated checks: the 161 rule tests, explanations, rejected records, the frozen dataset, and the business arithmetic. `--explain` prints step-by-step explanations for 3 members per measure. |
 | `requirements.txt` | Python packages for Streamlit Community Cloud to install. |
 | `screenshots/` | Images used in this README. |
 
@@ -71,10 +80,38 @@ generate_data.py ──► data/members.csv            (roster: who we're respon
 - **Explain this result:** click any row to see a step-by-step checklist of how the result was decided: each denominator check (enrollment, age, sex, diagnosis), each exclusion check and the numerator evidence, with the actual codes, values, dates and source row IDs, and ✅ Pass / ❌ Fail for each step. A "Source rows" panel lists every raw row for the member.
 - **Download outreach list:** CSV of open gaps for the selected measure (and search), sorted by PCP.
 - **Member detail:** demographics, status on every measure (click a row to explain it), every clinical row on file (with a flag for rows inside 2025), and that member's data-quality notes.
-- **Data quality:** counts and a full log of every cleaning action.
 - **Measure rules:** a quick reference table inside the app.
 
 ![Explain this result](screenshots/4_explain_this_result.png)
+
+### 💼 Business view (quality director, provider relations)
+
+- **Gaps to goal:** an editable target rate per measure (default 70%) and the number of additional
+  gap closures needed to reach it: *(target × eligible, rounded up) − already closed*. For example,
+  GSD has 83 eligible; 70% × 83 = 58.1 → 59; 42 are closed, so 17 more are needed.
+- **Provider scorecard:** members, open gaps, closed, excluded and compliance rate by attributed
+  provider (sortable by clicking a column), a provider × measure breakdown, and a **download of each
+  provider's gap list**. Attribution = the PCP on the member's most recent visit; members with no PCP
+  visit are grouped under **Unattributed**.
+- **Priority list:** members with open gaps ranked by a simple, explained score:
+  **10 points per open gap + 5 per open GSD/CBP gap whose latest result is out of control**
+  (HbA1c ≥ 8% or BP ≥ 140/90) **+ 3 if the member has no 2025 clinical data at all**. Each row shows
+  its arithmetic ("4 open gaps × 10 + 1 out-of-control result × 5"). Filterable by provider; downloadable.
+
+![Gaps to goal](screenshots/5_business_gaps_to_goal.png)
+
+### 🛠️ Tech view (data engineers, auditors)
+
+- **Data lineage:** every row carries a `Data Source` (Claims, Lab feed, EHR/chart), counted by source
+  and evidence type, with the assignment rules shown. *Explain this result* names the source of every
+  piece of evidence, e.g. "E11.9 on 2025-01-15 (EHR-0000001 · Claims)".
+- **Rule tests:** the pass/fail table for 23 hand-built test members × 7 measures (161 checks), with
+  coverage by measure. The same check runs in `python test_measures.py`.
+- **Rejected records:** every row dropped while loading, kept in full with its category and reason
+  (bad date, missing value, unknown code, duplicate, unknown member), downloadable.
+- **Data quality log:** every fix, including those that kept the row (e.g. a date format converted).
+
+![Rule tests](screenshots/9_tech_rule_tests.png)
 
 ### How "Explain this result" stays trustworthy
 
@@ -111,7 +148,8 @@ should be measured.
 
 ### `clinical_extract.csv` (one row per service)
 
-All 28 spec columns are present. The ones the measures use:
+All 28 spec columns are present, plus **`Data Source`** (not in the spec; added for lineage).
+The ones the measures use:
 
 | Column | Used for |
 |---|---|
@@ -123,7 +161,24 @@ All 28 spec columns are present. The ones the measures use:
 | A1c LabResult | HbA1c value |
 | BP Systolic value / BP Diastolic value | BP arrives as **two separate rows** (per spec) |
 | LOINC code, SNOMED Code | uACR (9318-7), Cologuard, colonoscopy, colectomy, mastectomy |
-| Servicing Provider Name / NPI / PCP Flag | attributed PCP for outreach |
+| Servicing Provider Name / NPI / PCP Flag | attributed PCP for outreach and the provider scorecard |
+| Data Source | lineage: Claims, Lab feed or EHR/chart (see the rules in `generate_data.py → data_source_for`) |
+
+**Data source rules.** Lab feed = a lab provider, a LOINC code or a lab-test CPT. EHR/chart = a CPT II
+code that carries a value (BP vitals, an A1c result typed into the chart) or a problem-list history
+code; also 1 in 5 screening procedures (chosen by a fixed hash of the row ID), standing in for
+patient-reported or outside records. Claims = everything else (visits, procedures, diagnoses).
+
+### Frozen dataset
+
+The data in `data/` is **frozen**: it isn't regenerated, and `generate_data.py` refuses to
+overwrite it without `--force`. A test confirms the size (408 members, 2,332 rows). History:
+
+| Version | Members | Raw rows | Usable rows | What changed |
+|---|---|---|---|---|
+| v1 (Dec 3) | 404 | 2,316 | 2,296 | Original data |
+| v2 (Dec 7) | 408 | 2,332 | 2,312 | +4 test members (99900000005–08) with 16 rows; no existing row changed |
+| v3 (Dec 7) | 408 | 2,332 | 2,305 | `Data Source` column added (no other value changed); 7 rows with the invalid code `I1O` are now **rejected** instead of kept with a warning (no measure result changed) |
 
 ### The mess that's built in on purpose, and how it's handled
 
@@ -132,16 +187,16 @@ All 28 spec columns are present. The ones the measures use:
 | ~10% of members have no clinical rows | Every eligible measure is an open gap ("No … on file") |
 | Several A1cs or BPs per member, several BPs on one day | Most recent date wins; lowest value that day (NCQA) |
 | Dates outside 2025 (2013–2024 history, 2026 rows) | Count only inside each measure's look-back window |
-| Blank or impossible dates (`13/45/2025`) | Row set aside and logged |
+| Blank date of service / impossible date (`13/45/2025`) | Row **rejected** (*missing value* / *bad date*) |
 | Dates as `YYYY-MM-DD` instead of `MM/DD/YYYY` | Converted and logged |
 | A1c test with blank result | Kept; counts as **not controlled** (NCQA) |
 | A1c typed as `"7.4%"` | Converted to 7.4 and logged |
 | Systolic BP with no diastolic that day | That date isn't a usable reading; logged |
 | BP of 1450 (keying error) | Value ignored and logged |
 | ICD-10 with and without periods (`E11.9` / `E119`) | Periods stripped before matching |
-| Typo `I1O` (letter O) | Logged as malformed; won't match hypertension |
-| Exact duplicate rows | One copy kept; logged |
-| Rows for members not on the roster | Set aside and logged |
+| Typo `I1O` (letter O) | Row **rejected** (*unknown code*: not valid ICD-10 format) |
+| Exact duplicate rows | First copy kept; the repeat is **rejected** (*duplicate*) |
+| Rows for members not on the roster | Row **rejected** (*unknown member*) |
 | Missing DOB or gender | Member can't be placed in age-based or sex-specific measures; logged |
 
 **Age** is calculated as of **12/31/2025** (HEDIS convention). Because the anchor is the
@@ -205,10 +260,22 @@ This is a portfolio project, not a certified HEDIS engine. Known simplifications
   isn't detected because the extract has no modifier column.
 - **Gender** from the roster stands in for NCQA's "administrative gender / sex at birth".
 
-## 5. Hand checks (verifying the logic)
+## 5. Hand checks and rule tests (verifying the logic)
 
-Eight members in `generate_data.py` have small, fully known histories. Their results were
-worked out by hand and are checked automatically by `test_measures.py`:
+**Rule tests.** 23 hand-built test members live in `test_data/` (registry: `test_data/TEST_MEMBERS.csv`).
+Each was designed to test one rule or edge case, and its expected result for **every** measure,
+including "Not eligible", was worked out by hand: 161 checks, with every measure covering
+Closed, Open and Excluded cases. They include boundary cases such as a mammogram the day before
+the look-back, albumin and creatinine exactly 4 days apart, a Pap at age 19, a hypertension
+diagnosis after June 30, a 76-year-old diabetic (out of GSD and EED, still in KED), and CPT II
+codes with no values. Members `99900000001`–`08` also live in the main dataset; `99800000001`–`15`
+exist only in `test_data/` and never affect the dashboard's counts.
+
+To show the tests can fail, three rules were broken on purpose; each was caught by the test member
+built for it: BCS-E back to 40–74 (Lucia Romero), ESRD exclusion removed (Peter Novak), and the KED
+pairing window widened to 7 days (Grace Okafor).
+
+The 8 members embedded in the main dataset, worked by hand:
 
 | Member | Measure | Data on file | Expected (by hand) | Dashboard |
 |---|---|---|---|---|
@@ -228,11 +295,10 @@ worked out by hand and are checked automatically by `test_measures.py`:
 | **Peter Novak**, M, b. 1960 → **65**, diabetic + hypertensive | CBP, KED | ESRD N18.6 (2023), dialysis Z99.2 (2025); BP 128/78 | ESRD/dialysis → **Excluded** from CBP and KED | ✅ |
 | | GSD, EED | A1c 6.9 (5/5/25); no eye exam | ESRD doesn't exclude these → GSD **Closed**, EED **Open** | ✅ |
 
-Extra checks in the test file: the same member *without* palliative care shows GSD **Open**,
-"HbA1c on 2025-04-22 has no result value"; members appear only in measures they qualify for;
-the duplicate A1c row is logged once; excluded rows carry a reason and evidence date; every
-explanation agrees with its result and shows the actual values; and the BCS-E reporting groups
-add up.
+Other checks in `test_measures.py`: every explanation agrees with its result and shows the actual
+values and data sources; excluded rows carry a reason and evidence date; the BCS-E reporting
+groups add up; the rejected-record counts; the frozen dataset; and the gaps-to-goal, attribution
+and priority-score arithmetic.
 
 ```bash
 python test_measures.py
@@ -257,8 +323,9 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Your browser opens at `http://localhost:8501`. To rebuild the synthetic data, run
-`python generate_data.py`. The app also does this automatically if the `data/` files are missing.
+Your browser opens at `http://localhost:8501`. The dataset in `data/` is frozen and committed;
+the app never regenerates it. To deliberately rebuild it from the generator, run
+`python generate_data.py --force`.
 
 **On Streamlit Community Cloud** (free):
 
@@ -272,5 +339,4 @@ Streamlit installs `requirements.txt` and gives you a public URL to put on your 
 
 - Trend view: rate by month of 2025, to show the "gap closure season" curve.
 - Pharmacy-based diabetes identification and the 66+ frailty exclusions.
-- Prioritise outreach by gaps per member (one call can close three gaps).
 - Measure-level star-rating cut points to show distance to the next star.

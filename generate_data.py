@@ -157,11 +157,20 @@ HAND_CHECK_MEMBERS = [
      "Patient Date of Birth": "07/01/1990", "Gender": "F"},
     {"MemberKey": "99900000004", "Patient Name": "Lindqvist, Arne",
      "Patient Date of Birth": "02/14/1951", "Gender": "M"},
+    # Added with the drill-down / explanation release (rows: write_more_hand_check_rows)
+    {"MemberKey": "99900000005", "Patient Name": "Mensah, Abena",
+     "Patient Date of Birth": "05/10/1962", "Gender": "F"},
+    {"MemberKey": "99900000006", "Patient Name": "Park, Mei",
+     "Patient Date of Birth": "04/10/1980", "Gender": "F"},
+    {"MemberKey": "99900000007", "Patient Name": "Romero, Lucia",
+     "Patient Date of Birth": "06/30/1984", "Gender": "F"},
+    {"MemberKey": "99900000008", "Patient Name": "Novak, Peter",
+     "Patient Date of Birth": "09/09/1960", "Gender": "M"},
 ]
 
 
 def write_hand_check_rows(w):
-    m1, m2, m3, m4 = HAND_CHECK_MEMBERS
+    m1, m2, m3, m4 = HAND_CHECK_MEMBERS[:4]
     D = date
 
     # Member 1 - Grace Okafor, F, born 1970 -> age 55. Type 2 diabetic.
@@ -195,6 +204,37 @@ def write_hand_check_rows(w):
     w.add(m4, D(2025, 2, 2), "Office Visit", cpt="99214", icd10="I10")
     add_a1c(w, m4, D(2025, 4, 22), 0, blank_value=True)   # A1c ordered, result never filed
     w.add(m4, D(2025, 10, 2), "Palliative Care", icd10="Z51.5")
+
+
+def write_more_hand_check_rows(w):
+    """Members 5-8. Uses its own random generator so the 400 random members stay identical."""
+    main_rng, w.rng = w.rng, random.Random(5)
+    m5, m6, m7, m8 = HAND_CHECK_MEMBERS[4:]
+    D = date
+    lab, gi, rad, obgyn = PROVIDERS[7], PROVIDERS[4], PROVIDERS[5], PROVIDERS[6]
+
+    # Member 5 - Abena Mensah, F, born 1962 -> age 63. History of bilateral mastectomy.
+    w.add(m5, D(2019, 3, 4), "Mastectomy History", icd10="Z90.13")   # -> BCS-E excluded
+    w.add(m5, D(2020, 9, 14), "Colonoscopy", provider=gi, cpt="45378")  # -> COL-E closed
+
+    # Member 6 - Mei Park, F, born 04/10/1980 -> age 45 (BCS-E reporting group 42-51).
+    w.add(m6, D(2021, 5, 20), "Mammogram", provider=rad, cpt="77067")  # too old
+    w.add(m6, D(2023, 10, 1), "Mammogram", provider=rad, cpt="77067")  # FIRST day of look-back
+    w.add(m6, D(2024, 2, 12), "Pap Smear", provider=obgyn, cpt="88141")
+
+    # Member 7 - Lucia Romero, F, born 06/30/1984 -> age 41: NOT in BCS-E (needs 42-74).
+    w.add(m7, D(2025, 2, 2), "Mammogram", provider=rad, cpt="77067")
+    w.add(m7, D(2024, 8, 15), "HPV Test", provider=obgyn, cpt="87624")  # age 40 at test -> CCS-E closed
+
+    # Member 8 - Peter Novak, M, born 1960 -> age 65. Diabetic + hypertensive, on dialysis.
+    w.add(m8, D(2025, 3, 1), "Office Visit", cpt="99214", icd10="E11.22")
+    w.add(m8, D(2025, 3, 1), "Office Visit", cpt="99214", icd10="I10")
+    w.add(m8, D(2023, 6, 12), "Office Visit", cpt="99214", icd10="N18.6")  # ESRD
+    w.add(m8, D(2025, 1, 10), "Dialysis", icd10="Z99.2")                   # dialysis dependence
+    add_a1c(w, m8, D(2025, 5, 5), 6.9)                                     # -> GSD closed
+    add_bp(w, m8, D(2025, 5, 5), 128, 78)                                  # would close CBP, but excluded
+    w.add(m8, D(2025, 5, 5), "eGFR", provider=lab, cpt="80047")            # KED excluded anyway
+    w.rng = main_rng
 
 
 # ---------------------------------------------------------------------------
@@ -358,13 +398,15 @@ def add_extra_mess(w, rng, members, first_row):
 def main():
     rng = random.Random(SEED)
     DATA_DIR.mkdir(exist_ok=True)
-    roster = HAND_CHECK_MEMBERS + make_roster(rng)
+    random_members = make_roster(rng)
+    roster = HAND_CHECK_MEMBERS + random_members
 
     w = ExtractWriter(rng)
     write_hand_check_rows(w)
     first_random_row = len(w.rows)
-    write_random_rows(w, rng, roster[len(HAND_CHECK_MEMBERS):])
-    add_extra_mess(w, rng, roster[len(HAND_CHECK_MEMBERS):], first_random_row)
+    write_random_rows(w, rng, random_members)
+    add_extra_mess(w, rng, random_members, first_random_row)
+    write_more_hand_check_rows(w)
     rng.shuffle(w.rows)   # real feeds are not sorted
 
     with open(DATA_DIR / "members.csv", "w", newline="") as f:

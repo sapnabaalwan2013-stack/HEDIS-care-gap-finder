@@ -25,8 +25,8 @@ import pandas as pd
 from business import (POINTS_NO_ACTIVITY, POINTS_OUT_OF_CONTROL, POINTS_PER_OPEN_GAP, UNATTRIBUTED,
                       attribute, gaps_to_goal, priority_list, provider_scorecard)
 from data_cleaning import age_on, load_all
-from measures import (CLOSED, EXCLUDED, FAIL, NOT_CHECKED, OPEN, PASS, SKIPPED, bcs_reporting_groups,
-                      evaluate)
+from measures import (CLOSED, EXCLUDED, FAIL, NOT_CHECKED, NOT_ENROLLED, OPEN, PASS, SKIPPED,
+                      bcs_reporting_groups, evaluate)
 from rule_tests import load_fixture, run_rule_tests
 
 ROOT = Path(__file__).parent
@@ -74,11 +74,17 @@ def test_ages_as_of_dec_31():
 # ------------------------------------------------------------------ 2. explanations
 def test_explanation_steps_match_result():
     """Closed = a numerator Pass; Open = a numerator Fail; Excluded = an exclusion Fail and
-    the numerator skipped. No eligible member ever fails a denominator step."""
+    the numerator skipped; Not eligible: enrollment = the enrollment step (and only it) fails and
+    everything after it is skipped. Otherwise no denominator step fails."""
     _, _, results, _, _ = fixture_results()
     for _, r in results.iterrows():
         outcomes = {(s["Stage"][:2], s["Outcome"]) for s in r["Steps"]}
-        assert ("1.", FAIL) not in outcomes
+        denom_fails = [s["Check"] for s in r["Steps"] if s["Stage"].startswith("1.") and s["Outcome"] == FAIL]
+        if r["Status"] == NOT_ENROLLED:
+            assert len(denom_fails) == 1 and denom_fails[0].startswith("Continuous enrollment")
+            assert ("2.", SKIPPED) in outcomes and ("3.", SKIPPED) in outcomes
+            continue
+        assert not denom_fails
         if r["Status"] == CLOSED:
             assert ("2.", FAIL) not in outcomes and ("3.", PASS) in outcomes
         elif r["Status"] == OPEN:   # KED needs BOTH tests, so a Pass + a Fail can still be Open
@@ -99,6 +105,18 @@ def test_explanation_shows_values_and_data_sources():
     assert any(s["Outcome"] == NOT_CHECKED for s in get(results, "99900000002", "CBP")["Steps"])
 
 
+def test_enrollment_step_in_explanation():
+    _, _, results, _, _ = fixture_results()
+    step = lambda key, m: next(s for s in get(results, key, m)["Steps"] if s["Check"].startswith("Continuous"))
+    ok = step("99800000016", "GSD")       # 30-day gap: allowed
+    assert ok["Outcome"] == PASS and "2025-08-01 to 2025-08-30 (30 days)" in ok["Data found"]
+    bad = step("99800000017", "GSD")      # 60-day gap
+    assert bad["Outcome"] == FAIL and "(60 days)" in bad["Data found"]
+    # each measure uses its own window: the 2024-only gap passes GSD but fails COL-E
+    assert step("99800000020", "GSD")["Outcome"] == PASS and step("99800000020", "COL-E")["Outcome"] == FAIL
+    assert "2023-10-01 to 2025-12-31" in step("99800000021", "BCS-E")["Check"]
+
+
 def test_excluded_rows_have_reason_and_evidence_date():
     _, _, results, _, _ = fixture_results()
     ex = results[results.Status == EXCLUDED]
@@ -109,20 +127,26 @@ def test_excluded_rows_have_reason_and_evidence_date():
 def test_bcs_reporting_groups():
     _, _, results, _, _ = fixture_results()
     groups = bcs_reporting_groups(results).set_index("Age group")
-    # 42-51: Park 45 + Test Age 44 (closed), Test Hysterectomy 47 + Test CBP Latest Controlled 50 (open)
-    # 52-74: Okafor 55, Test CPT II 55, Test KED LOINC 57, Test Mammo Day Before 74 (all open);
-    #        Mensah 63 + Test Hospice 66 excluded
-    assert groups.loc["42-51", ["Eligible", "Closed"]].tolist() == [4, 2]
-    assert groups.loc["52-74", ["Eligible", "Closed", "Excluded"]].tolist() == [4, 0, 2]
-    assert groups.loc["Total (42-74)", "Eligible"] == 8
+    # 42-51 closed: Park 45, Test Age 44. Open: Test Hysterectomy 47, Test CBP Latest Controlled 50,
+    #   Test EED Two Enucleations 50, Test GSD GMI 50. Not enrolled: Test Left Plan 45, Test No Record 50.
+    # 52-74 open: Okafor 55, Test CPT II 55, Test KED LOINC 57, Test Mammo Day Before 74, Test Gap 30 Days 53,
+    #   Test Left Mastectomy Only 58. Excluded: Mensah 63, Test Hospice 66, Test Right+Left 60.
+    #   Not enrolled: Test Gap 2024 Only 55, Test Gap Oct 2023 60.
+    assert groups.loc["42-51", ["Eligible", "Closed", "Not enrolled"]].tolist() == [6, 2, 2]
+    assert groups.loc["52-74", ["Eligible", "Closed", "Excluded", "Not enrolled"]].tolist() == [6, 0, 3, 2]
+    assert groups.loc["Total (42-74)", "Eligible"] == 12
 
 
 # ------------------------------------------------------------------ 3. data loading
 def test_rejected_records_main_dataset():
     _, _, _, rejected = load_all()
-    counts = rejected["Category"].value_counts().to_dict()
+    clinical_rej = rejected[rejected["File"] == "clinical_extract.csv"]
+    counts = clinical_rej["Category"].value_counts().to_dict()
     assert counts == {"Duplicate": 13, "Unknown code": 7, "Missing value": 4, "Unknown member": 2,
                       "Bad date": 1}
+    # enrollment spans that end before they start
+    enroll_rej = rejected[rejected["File"] == "enrollment.csv"]
+    assert len(enroll_rej) == 8 and set(enroll_rej["Category"]) == {"Bad date"}
     bad = rejected[rejected["Category"] == "Bad date"].iloc[0]
     assert bad["DOS (as received)"] == "13/45/2025" and bad["SourceTrackingNumber"] == "EHR-0000256"
     assert (rejected[rejected["Category"] == "Unknown code"]["ICD10DxPri"] == "I1O").all()
@@ -147,17 +171,21 @@ def test_dataset_is_frozen():
     generate_data.main()                                   # no --force: must do nothing
     assert (ROOT / "data" / "clinical_extract.csv").read_bytes() == before
     members, clinical, _, rejected = load_all()
-    assert len(members) == 408 and len(clinical) + len(rejected) == 2332
+    clinical_rejected = rejected[rejected["File"] != "enrollment.csv"]
+    # frozen extract 2,332 rows + 117 approved second hypertension visits (Dec 2026 supplement)
+    assert len(members) == 408 and len(clinical) + len(clinical_rejected) == 2332 + 117
+    assert sum(1 for _ in open(ROOT / "data" / "enrollment.csv")) - 1 == 475
 
 
 # ------------------------------------------------------------------ 4. business view
 def test_gaps_to_goal_arithmetic():
     _, _, results, _, _ = fixture_results()
     g = gaps_to_goal(results, {"GSD": 70, "CBP": 50}).set_index("Measure")
-    # GSD in fixture: closed = Okafor, Novak, CPT II only, KED LOINC (4); open = Latest High,
-    # KED Pair, A1c No Result (3) -> eligible 7; 70% of 7 = 4.9 -> 5 needed -> 1 more
-    assert g.loc["GSD", ["Eligible", "Closed", "Closed needed at target", "Additional closures needed"]].tolist() == [7, 4, 5, 1]
-    # CBP: closed 2, open 1 -> 50% of 3 = 1.5 -> 2 needed -> already met
+    # GSD in fixture: closed = Okafor, Novak, CPT II Only, KED LOINC, Gap 30 Days, Gap 2024 Only, GMI (7);
+    # open = Latest High, KED Pair, A1c No Result, Two Enucleations, One Enucleation, Dialysis CPT (6);
+    # the 3 members who fail enrollment are outside -> eligible 13; 70% of 13 = 9.1 -> 10 -> 3 more
+    assert g.loc["GSD", ["Eligible", "Closed", "Closed needed at target", "Additional closures needed"]].tolist() == [13, 7, 10, 3]
+    # CBP: closed 2 (Latest Controlled, CPT II Only), open 2 (Brennan, BP Before 2nd Dx) -> 50% of 4 = 2 -> met
     assert g.loc["CBP", "Additional closures needed"] == 0 and "met" in g.loc["CBP", "Status"]
 
 
@@ -198,7 +226,8 @@ def print_explanations():
 
 
 TESTS = [test_rule_tests_all_pass, test_ages_as_of_dec_31, test_explanation_steps_match_result,
-         test_explanation_shows_values_and_data_sources, test_excluded_rows_have_reason_and_evidence_date,
+         test_explanation_shows_values_and_data_sources, test_enrollment_step_in_explanation,
+         test_excluded_rows_have_reason_and_evidence_date,
          test_bcs_reporting_groups, test_rejected_records_main_dataset, test_duplicate_in_fixture_is_rejected,
          test_every_row_has_a_data_source, test_dataset_is_frozen, test_gaps_to_goal_arithmetic,
          test_provider_attribution_and_scorecard, test_priority_score]

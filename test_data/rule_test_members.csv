@@ -22,3 +22,20 @@ MemberKey,Patient Name,Patient Date of Birth,Gender
 99800000013,"Test, Age 44 Mammogram",10/10/1981,F
 99800000014,"Test, Pap Before Age 21",05/05/2003,F
 99800000015,"Test, A1c No Result",12/12/1970,M
+99800000016,"Test, Enroll Gap 30 Days",06/15/1972,F
+99800000017,"Test, Enroll Gap 60 Days",03/03/1970,M
+99800000018,"Test, Enroll Two Gaps",07/07/1966,M
+99800000019,"Test, Left Plan Dec 15",08/08/1980,F
+99800000020,"Test, Enroll Gap 2024 Only",04/04/1970,F
+99800000021,"Test, Enroll Gap Oct 2023",05/05/1965,F
+99800000022,"Test, No Enrollment Record",06/06/1975,F
+99800000023,"Test, Joined Mar 2025",09/09/1970,M
+99800000024,"Test, CBP One Dx Only",02/02/1965,M
+99800000025,"Test, CBP BP Before 2nd Dx",03/03/1967,M
+99800000026,"Test, EED Two Enucleations",04/04/1975,F
+99800000027,"Test, EED One Enucleation",05/05/1970,M
+99800000028,"Test, KED Dialysis CPT",06/06/1955,M
+99800000029,"Test, BCS Right+Left Mastectomy",07/07/1965,F
+99800000030,"Test, BCS Left Mastectomy Only",08/08/1967,F
+99800000031,"Test, CCS Cervical Agenesis",09/09/1995,F
+99800000032,"Test, GSD GMI Latest",10/10/1975,F

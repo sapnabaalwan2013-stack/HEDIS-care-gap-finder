@@ -6,15 +6,16 @@ built by hand to check one HEDIS rule or edge case, with the expected result wor
 | File | What it is |
 |---|---|
 | `TEST_MEMBERS.csv` | **Registry of every test member**: ID, name, where it lives, when it was added, what it tests. Any new test member must be added here. |
-| `rule_test_members.csv` | Roster of the 23 test members (same layout as `data/members.csv`) |
+| `rule_test_members.csv` | Roster of the 40 test members (same layout as `data/members.csv`) |
 | `rule_test_extract.csv` | Their clinical rows (same 29-column layout as `data/clinical_extract.csv`) |
-| `expected_results.csv` | Hand-worked expected status for **every member × every measure** (161 rows), including "Not eligible" |
+| `rule_test_enrollment.csv` | Their coverage spans (same layout as `data/enrollment.csv`); continuous except the enrollment test members |
+| `expected_results.csv` | Hand-worked expected status for **every member × every measure** (280 rows), including "Not eligible" and "Not eligible: enrollment" |
 
 **ID conventions**
 
 - `99900000001`–`08`: also embedded in the main dataset (`data/`), so they can be looked up in
   the dashboard. Their rows here are exact copies of their rows there.
-- `99800000001`–`15`: exist **only** here. They never appear in the dashboard's counts.
+- `99800000001`–`32`: exist **only** here. They never appear in the dashboard's counts.
 - Fixture rows use `TST-` tracking numbers.
 
 **How it's checked:** `rule_tests.py` loads this folder with the same cleaning and measure code

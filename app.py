@@ -14,10 +14,22 @@ whole file from top to bottom. Three helpers make that work:
                        the page is redrawn (used by the clickable tile counts)
 """
 
+import importlib
+import sys
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+
+# Streamlit Cloud re-runs app.py after a redeploy but can keep the OLD versions of the helper
+# modules in memory, so app.py and its helpers stop matching (e.g. "not enough values to unpack").
+# Reloading them here, in dependency order, keeps every file on the same version.
+# Each module is refreshed BEFORE anything that imports it is loaded.
+for _name in ("data_cleaning", "generate_data", "measures", "business", "rule_tests"):
+    if _name in sys.modules:
+        importlib.reload(sys.modules[_name])
+    else:
+        importlib.import_module(_name)
 
 from business import (DEFAULT_TARGET, POINTS_NO_ACTIVITY, POINTS_OUT_OF_CONTROL, POINTS_PER_OPEN_GAP,
                       UNATTRIBUTED, attribute, gaps_to_goal, priority_list, provider_measure_rates,

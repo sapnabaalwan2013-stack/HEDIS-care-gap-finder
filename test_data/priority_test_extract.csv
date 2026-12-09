@@ -1,0 +1,21 @@
+MemberKey,Patient Name,Patient Date of Birth,SourceTrackingNumber,DOS,ICD9DxPri,CPTPx,RxProviderFlag,ICD10DxPri,A1c LabResult,Provider NPI/Identifier,BMI value,PHQ value,BP Systolic value,BP Diastolic value,Measure Identifier,Servicing Provider Name,PCP Flag,Provider Type,HCPC Code,SNOMED Code,Lab Unit,LOINC code,CVX Code,NDC Code,RxNorm Code,Medication quantity,Medication dosage,Data Source
+99700000001,"Priority Test 1, Very High A1c and BP",01/01/1960,PRI-00001,01/10/2025,,99214,0,E11.9,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99700000001,"Priority Test 1, Very High A1c and BP",01/01/1960,PRI-00002,03/03/2024,,99214,0,I10,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99700000001,"Priority Test 1, Very High A1c and BP",01/01/1960,PRI-00003,01/10/2025,,99214,0,I10,,1013000245,,,,,Office Visit,Ben Osei,Yes,DO,,,,,,,,,,Claims
+99700000001,"Priority Test 1, Very High A1c and BP",01/01/1960,PRI-00004,06/01/2025,,83036,0,,10.5,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99700000001,"Priority Test 1, Very High A1c and BP",01/01/1960,PRI-00005,06/01/2025,,3046F,0,,10.5,1013000245,,,,,HbA1c Result,Ben Osei,Yes,DO,,,,,,,,,,EHR/chart
+99700000001,"Priority Test 1, Very High A1c and BP",01/01/1960,PRI-00006,06/01/2025,,3077F,0,,,1003000126,,,172,,BP Systolic,Anna Whitfield,Yes,MD,,,,,,,,,,EHR/chart
+99700000001,"Priority Test 1, Very High A1c and BP",01/01/1960,PRI-00007,06/01/2025,,3080F,0,,,1013000245,,,,104,BP Diastolic,Ben Osei,Yes,DO,,,,,,,,,,EHR/chart
+99700000002,"Priority Test 2, A1c 9.6 Only",05/05/1975,PRI-00008,01/10/2025,,99214,0,E11.9,,1003000126,,,,,Office Visit,Anna Whitfield,Yes,MD,,,,,,,,,,Claims
+99700000002,"Priority Test 2, A1c 9.6 Only",05/05/1975,PRI-00009,06/01/2025,,83036,0,,9.6,1073000869,,,,,HbA1c,Quest Lab Services,No,LAB,,,%,4548-4,,,,,,Lab feed
+99700000002,"Priority Test 2, A1c 9.6 Only",05/05/1975,PRI-00010,06/01/2025,,3046F,0,,9.6,1013000245,,,,,HbA1c Result,Ben Osei,Yes,DO,,,,,,,,,,EHR/chart
+99700000002,"Priority Test 2, A1c 9.6 Only",05/05/1975,PRI-00011,03/03/2025,,92002,0,,,1033000483,,,,,Eye Exam,Derek Lau,No,OD,,,,,,,,,,Claims
+99700000002,"Priority Test 2, A1c 9.6 Only",05/05/1975,PRI-00012,03/03/2025,,80047,0,,,1073000869,,,,,eGFR,Quest Lab Services,No,LAB,,,,,,,,,,Lab feed
+99700000002,"Priority Test 2, A1c 9.6 Only",05/05/1975,PRI-00013,03/03/2025,,,0,,,1073000869,,,,,uACR,Quest Lab Services,No,LAB,,,,9318-7,,,,,,Lab feed
+99700000002,"Priority Test 2, A1c 9.6 Only",05/05/1975,PRI-00014,03/03/2025,,77067,0,,,1053000621,,,,,Mammogram,Frank Adeyemi,No,MD,,,,,,,,,,Claims
+99700000002,"Priority Test 2, A1c 9.6 Only",05/05/1975,PRI-00015,03/03/2020,,45378,0,,,1043000502,,,,,Colonoscopy,Elena Rossi,No,MD,,,,,,,,,,Claims
+99700000002,"Priority Test 2, A1c 9.6 Only",05/05/1975,PRI-00016,03/03/2025,,88141,0,,,1063000740,,,,,Pap Smear,Gina Holt,No,MD,,,,,,,,,,Lab feed
+99700000003,"Priority Test 3, Two Screenings",06/06/1958,PRI-00017,02/02/2025,,99213,0,,,1003000126,,,,,Office Visit,Anna Whitfield,Yes,MD,,,,,,,,,,Claims
+99700000004,"Priority Test 4, One Mammogram",02/02/1980,PRI-00018,04/04/2024,,45378,0,,,1043000502,,,,,Colonoscopy,Elena Rossi,No,MD,,,,,,,,,,Claims
+99700000004,"Priority Test 4, One Mammogram",02/02/1980,PRI-00019,04/04/2025,,88141,0,,,1063000740,,,,,Pap Smear,Gina Holt,No,MD,,,,,,,,,,Lab feed
+99700000005,"Priority Test 5, Cervical Only",03/03/1990,PRI-00020,02/02/2025,,99213,0,,,1023000364,,,,,Office Visit,Clara Jimenez,Yes,NP,,,,,,,,,,Claims

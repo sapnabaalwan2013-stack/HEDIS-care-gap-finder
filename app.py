@@ -16,6 +16,7 @@ whole file from top to bottom. Three helpers make that work:
 
 import importlib
 import sys
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -25,14 +26,16 @@ import streamlit as st
 # modules in memory, so app.py and its helpers stop matching (e.g. "not enough values to unpack").
 # Reloading them here, in dependency order, keeps every file on the same version.
 # Each module is refreshed BEFORE anything that imports it is loaded.
-for _name in ("data_cleaning", "generate_data", "measures", "business", "rule_tests"):
+for _name in ("data_cleaning", "generate_data", "measures", "business", "rule_tests",
+              "priority_settings", "priority"):
     if _name in sys.modules:
         importlib.reload(sys.modules[_name])
     else:
         importlib.import_module(_name)
 
-from business import (DEFAULT_TARGET, POINTS_NO_ACTIVITY, POINTS_OUT_OF_CONTROL, POINTS_PER_OPEN_GAP,
-                      UNATTRIBUTED, attribute, gaps_to_goal, priority_list, provider_measure_rates,
+import priority as PR
+import priority_settings as PS
+from business import (DEFAULT_TARGET, UNATTRIBUTED, attribute, gaps_to_goal, provider_measure_rates,
                       provider_scorecard)
 from data_cleaning import MEASUREMENT_YEAR, load_all
 from generate_data import data_source_for
@@ -328,7 +331,7 @@ def as_pct(df, cols):
 with tab_business:
     st.caption("For the quality director and provider relations. All numbers use the same results as the "
                "tiles above; excluded members and members who fail continuous enrollment are outside every rate.")
-    b_goal, b_prov, b_prio = st.tabs(["🎯 Gaps to goal", "🩺 Provider scorecard", "📌 Priority list"])
+    b_goal, b_prov, b_prio = st.tabs(["🎯 Gaps to goal", "🩺 Provider scorecard", "📌 Priority worklist"])
 
     with b_goal:
         st.markdown("**How many more gap closures does each measure need to hit its target?** "
@@ -385,25 +388,151 @@ with tab_business:
                          column_config={m: st.column_config.NumberColumn(m, format="%d%%") for m in MEASURES})
 
     with b_prio:
-        prio = priority_list(results, clinical)
-        st.markdown("**Members ranked for outreach.** One call can close several gaps, so members with the "
-                    "most open gaps come first.")
-        st.info(f"**Priority score** = **{POINTS_PER_OPEN_GAP}** points per open gap "
-                f"+ **{POINTS_OUT_OF_CONTROL}** per open GSD or CBP gap whose latest result is out of control "
-                f"(HbA1c ≥ 8% or BP ≥ 140/90: a clinical risk, not just missing paperwork) "
-                f"+ **{POINTS_NO_ACTIVITY}** if the member has no {MEASUREMENT_YEAR} clinical data at all "
-                "(hard to reach; may need a visit, not just a reminder). Ties are broken by number of "
-                "open gaps, then name. The **Why this score** column shows the arithmetic for each member.")
-        pc1, pc2 = st.columns([1, 3])
-        prov_pick = pc1.selectbox("Provider", ["All providers"] + sorted(prio["Attributed PCP"].unique()))
-        shown = prio if prov_pick == "All providers" else prio[prio["Attributed PCP"] == prov_pick]
-        pc2.markdown(f"<br>**{len(shown):,} members** with at least one open gap", unsafe_allow_html=True)
-        first_cols = ["Rank", "Priority score", "Why this score", "Member", "Open measures"]
-        prio_view = shown[first_cols + [c for c in shown.columns if c not in first_cols + ["Gap details"]]]
-        st.dataframe(prio_view, hide_index=True, width="stretch", height=440,
-                     column_config={"Why this score": st.column_config.TextColumn(width="large")})
-        st.download_button(f"⬇️ Download priority list ({len(shown):,} members, with gap details)",
-                           shown.to_csv(index=False).encode(), file_name="priority_list.csv", mime="text/csv")
+        st.markdown("**Outreach worklist ranked by an explainable priority score.** Every open gap gets "
+                    "0–100 points from five factors; a member's score combines their gaps. Defaults come "
+                    "from `priority_settings.py`; changes here last for this session.")
+
+        # ---- settings: as-of date, presets, factor sliders
+        for f in PS.FACTORS:
+            st.session_state.setdefault(f"w_{f}", PS.PRESETS[PS.DEFAULT_PRESET][f])
+
+        def apply_preset(name):
+            for f in PS.FACTORS:
+                st.session_state[f"w_{f}"] = PS.PRESETS[name][f]
+
+        with st.container(border=True):
+            s1, s2 = st.columns([1, 3])
+            as_of = s1.date_input("Score as of", value=PS.DEFAULT_AS_OF, min_value=date(MEASUREMENT_YEAR, 1, 1),
+                                  max_value=PS.YEAR_END, help="Drives the 'time left in year' factor only. "
+                                  "Gap statuses still use all data received.")
+            days_left = (PS.YEAR_END - as_of).days
+            s1.caption(f"{days_left} days left in {MEASUREMENT_YEAR}")
+            with s2:
+                st.markdown("**Presets**")
+                pcols = st.columns(len(PS.PRESETS))
+                for col, name in zip(pcols, PS.PRESETS):
+                    col.button(name, on_click=apply_preset, args=(name,), width="stretch", key=f"preset_{name}")
+            sl = st.columns(len(PS.FACTORS))
+            weights = {}
+            for col, f in zip(sl, PS.FACTORS):
+                weights[f] = col.slider(PS.FACTOR_LABELS[f], 0, 100, key=f"w_{f}")
+            norm = PR.normalised_weights(weights)
+            st.caption("Each factor's share of the 100 points: " + " · ".join(
+                f"**{PS.FACTOR_LABELS[f]} {norm[f]:.0f}%**" for f in PS.FACTORS)
+                + ". Sliders are relative, so they're rescaled to add up to 100.")
+            with st.expander("Ease of closure, lead time and Star weight by measure (editable)"):
+                ease_in = pd.DataFrame({
+                    "Measure": list(MEASURES),
+                    "Star weight": [PS.STAR_WEIGHTS[m] for m in MEASURES],
+                    "Ease (1 hard – 5 easy)": [PS.EASE[m] for m in MEASURES],
+                    "Lead days": [PS.LEAD_DAYS[m] for m in MEASURES],
+                    "Star weight source": [PS.STAR_SOURCES[m] for m in MEASURES]})
+                ease_ed = st.data_editor(
+                    ease_in, key="ease_editor", hide_index=True, width="stretch",
+                    disabled=["Measure", "Star weight", "Star weight source"],
+                    column_config={
+                        "Ease (1 hard – 5 easy)": st.column_config.NumberColumn(min_value=1, max_value=5, step=1),
+                        "Lead days": st.column_config.NumberColumn(
+                            min_value=1, max_value=365, step=1,
+                            help="Typical days from outreach to a closed gap (used by the time factor)"),
+                        "Star weight source": st.column_config.TextColumn(width="large")})
+                st.caption("Star weights are CMS 2027 Star Ratings weights (measurement year 2025) and are "
+                           "set in `priority_settings.py`, not here. CCS-E is not a Medicare Star measure.")
+            ease = dict(zip(ease_ed["Measure"], ease_ed["Ease (1 hard – 5 easy)"].fillna(3).astype(int)))
+            lead = dict(zip(ease_ed["Measure"], ease_ed["Lead days"].fillna(30).astype(int)))
+
+        with st.expander("How the score works"):
+            st.markdown(f"""
+For each **open gap**, each factor gives a value from 0 to 1, multiplied by that factor's share of 100:
+
+| Factor | Value |
+|---|---|
+| Star weight | CMS Star weight ÷ 3 (GSD, CBP = 1.0; EED, KED, BCS-E, COL-E = 0.33; CCS-E = 0) |
+| Distance to target | how far the measure's rate is below its **Gaps to goal** target; full at {PS.DISTANCE_FULL_AT:.0%} points below, 0 at/above target |
+| Ease of closure | (ease rating − 1) ÷ 4: a BP recheck (5) = 1.0, a colonoscopy-type gap (2) = 0.25 |
+| Clinical risk | HbA1c > {PS.A1C_HIGH_RISK:g}, or systolic ≥ {PS.BP_HIGH_RISK[0]} or diastolic ≥ {PS.BP_HIGH_RISK[1]} = 1.0; HbA1c 8–9 or BP 140–159/90–99 = 0.5; diabetes/BP gap with no usable result = 0.25; screening gaps = 0 |
+| Time left in year | lead days ÷ days left (as of the date above), capped at 1: long-lead gaps rise first; a gap that can't be closed by 12/31 scores 0 and is flagged |
+
+**Member score** = best gap score + {PS.EXTRA_GAP_SHARE:.0%} of each other open gap's score, scaled by the
+room left below 100. One outreach can close several gaps, so more gaps always add points, but the score
+never reaches 100. Each factor's points are combined the same way, so a member's breakdown adds up to
+their score.""")
+
+        gaps_scored = PR.score_gaps(results, targets, weights, ease=ease, lead_days=lead, as_of=as_of)
+        members_scored = PR.score_members(gaps_scored)
+
+        # ---- worklist
+        f1, f2, f3 = st.columns([1, 1, 2])
+        prov_pick = f1.selectbox("Provider", ["All providers"] + sorted(members_scored["Attributed PCP"].unique()))
+        meas_pick = f2.selectbox("Has an open gap in", ["Any measure"] + list(MEASURES))
+        wl = members_scored
+        if prov_pick != "All providers":
+            wl = wl[wl["Attributed PCP"] == prov_pick]
+        if meas_pick != "Any measure":
+            keys = set(gaps_scored.loc[gaps_scored["Measure"] == meas_pick, "MemberKey"])
+            wl = wl[wl["MemberKey"].isin(keys)]
+        wl = wl.reset_index(drop=True)
+        f3.markdown(f"<br>**{len(wl):,} members** · ranks are across all members (filters don't re-rank) · "
+                    "*click a row for the gap-by-gap breakdown*", unsafe_allow_html=True)
+        factor_cols = [PS.FACTOR_LABELS[f] for f in PS.FACTORS]
+        show_cols = (["Rank", "Member score", "Member", "MemberKey", "Age", "Open gaps", "Open measures"]
+                     + factor_cols + ["High-risk gaps", "Top action", "Attributed PCP"])
+        pts = st.column_config.NumberColumn(format="%.1f")
+        event = st.dataframe(
+            wl[show_cols], key=f"worklist_{prov_pick}_{meas_pick}".replace(" ", "_"), on_select="rerun",
+            selection_mode="single-row", hide_index=True, width="stretch", height=440,
+            column_config={"Member score": st.column_config.ProgressColumn(
+                               "Member score", min_value=0, max_value=100, format="%.1f"),
+                           **{c: pts for c in factor_cols},
+                           "Top action": st.column_config.TextColumn(width="large")})
+
+        export = gaps_scored[gaps_scored["MemberKey"].isin(wl["MemberKey"])].merge(
+            wl[["MemberKey", "Rank", "Member score"]], on="MemberKey")
+        export = export.rename(columns={f"pts_{f}": f"{PS.FACTOR_LABELS[f]} (points)" for f in PS.FACTORS})
+        export = export[["Rank", "Member score", "MemberKey", "Name", "Age", "Gender", "Attributed PCP",
+                         "Measure", "Gap score"] + [f"{PS.FACTOR_LABELS[f]} (points)" for f in PS.FACTORS]
+                        + ["Risk level", "Reason", "Next action", "Flags"]].sort_values(["Rank", "Gap score"],
+                                                                                          ascending=[True, False])
+        st.download_button(f"⬇️ Download worklist ({len(wl):,} members, {len(export):,} gaps with actions)",
+                           export.round(2).to_csv(index=False).encode(),
+                           file_name=f"outreach_worklist_as_of_{as_of.isoformat()}.csv", mime="text/csv")
+
+        picked = event.selection.rows if event and event.selection else []
+        if picked and picked[0] < len(wl):
+            mrow = wl.iloc[picked[0]]
+            mg = gaps_scored[gaps_scored["MemberKey"] == mrow["MemberKey"]].sort_values("Gap score", ascending=False)
+            with st.container(border=True):
+                st.markdown(f"#### Score breakdown: {mrow['Member']} · rank {mrow['Rank']} · "
+                            f"**{mrow['Member score']:.1f}** points")
+                bcols = st.columns(len(PS.FACTORS))
+                for col, f in zip(bcols, PS.FACTORS):
+                    col.metric(PS.FACTOR_LABELS[f], f"{mrow[PS.FACTOR_LABELS[f]]:.1f} pts", border=True)
+                best = mg["Gap score"].iloc[0]
+                others = mg["Gap score"].iloc[1:]
+                if len(others):
+                    extra = PS.EXTRA_GAP_SHARE * others.sum() * (100 - best) / 100
+                    st.caption(f"Member score = best gap {best:.1f} + {PS.EXTRA_GAP_SHARE:.0%} × other gaps "
+                               f"({' + '.join(f'{x:.1f}' for x in others)}) × room left ({100 - best:.1f}/100) "
+                               f"= {best:.1f} + {extra:.1f} = **{best + extra:.1f}**")
+                else:
+                    st.caption(f"One open gap, so the member score is that gap's score: **{best:.1f}**")
+                gap_view = mg[["Measure", "Gap score"] + [f"pts_{f}" for f in PS.FACTORS]
+                              + ["Risk level", "Reason", "Next action", "Flags"]].rename(
+                    columns={f"pts_{f}": PS.FACTOR_LABELS[f] for f in PS.FACTORS})
+                st.dataframe(gap_view, hide_index=True, width="stretch",
+                             column_config={"Gap score": pts, **{c: pts for c in factor_cols},
+                                            "Next action": st.column_config.TextColumn(width="large")})
+
+        # ---- fairness
+        st.markdown(f"##### Fairness check: top {PS.FAIRNESS_TOP_N} vs all {len(members_scored):,} members "
+                    "with open gaps")
+        st.caption("Does the ranking push some groups up or down? Shares of the top of the list compared with "
+                   "everyone who has an open gap. A difference of 10+ percentage points is flagged for "
+                   "review (it may be justified, e.g. by higher clinical risk, but should be looked at).")
+        fair = PR.fairness(members_scored)
+        st.dataframe(fair, hide_index=True, width="stretch",
+                     column_config={c: st.column_config.NumberColumn(format="%.1f")
+                                    for c in fair.columns if "%" in c or "pts" in c})
 
 # ----------------------------------------------------------------- tab 4: tech view
 with tab_tech:

@@ -22,8 +22,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from business import (POINTS_NO_ACTIVITY, POINTS_OUT_OF_CONTROL, POINTS_PER_OPEN_GAP, UNATTRIBUTED,
-                      attribute, gaps_to_goal, priority_list, provider_scorecard)
+import priority as PR
+import priority_settings as PS
+from business import UNATTRIBUTED, attribute, gaps_to_goal, provider_scorecard
 from data_cleaning import age_on, load_all
 from measures import (CLOSED, EXCLUDED, FAIL, NOT_CHECKED, NOT_ENROLLED, OPEN, PASS, SKIPPED,
                       bcs_reporting_groups, evaluate)
@@ -199,15 +200,82 @@ def test_provider_attribution_and_scorecard():
     assert UNATTRIBUTED in set(card["Provider"])
 
 
-def test_priority_score():
-    _, clinical, results, _, _ = fixture_results()
-    p = priority_list(attribute(results, clinical), clinical).set_index("MemberKey")
-    # Test, GSD Latest High: 4 open gaps (GSD out of control at 9.2%) -> 4x10 + 1x5 = 45
-    assert p.loc["99800000001", "Open gaps"] == 4 and p.loc["99800000001", "Out-of-control results"] == 1
-    assert p.loc["99800000001", "Priority score"] == 4 * POINTS_PER_OPEN_GAP + POINTS_OUT_OF_CONTROL
-    # Nadia Haddad: 1 open gap, no 2025 data -> 10 + 3 = 13
-    assert p.loc["99900000003", "Priority score"] == POINTS_PER_OPEN_GAP + POINTS_NO_ACTIVITY
-    assert p["Rank"].tolist() == list(range(1, len(p) + 1))
+# ------------------------------------------------------------------ 5. outreach priority score
+# Five hand-built members (test_data/priority_test_*.csv) whose correct order is obvious:
+PRIORITY_ORDER = [
+    "99700000001",   # HbA1c 10.5 AND BP 172/104 (both triple-weighted, high risk) + 3 more gaps
+    "99700000002",   # HbA1c 9.6 only: one triple-weighted, high-risk gap
+    "99700000003",   # woman 67: mammogram + colorectal screening gaps (Star weight 1 each)
+    "99700000004",   # woman 45: mammogram gap only
+    "99700000005",   # woman 35: cervical screening only (not a Star measure)
+]
+TARGETS_70 = {m: 70 for m in PS.STAR_WEIGHTS}
+
+
+def priority_fixture():
+    members, clinical, _, _ = load_all(ROOT / "test_data", members_file="priority_test_members.csv",
+                                       extract_file="priority_test_extract.csv", supplement_files=(),
+                                       enrollment_file="priority_test_enrollment.csv")
+    return attribute(evaluate(members, clinical), clinical)
+
+
+def test_priority_ranking_order_every_preset():
+    res = priority_fixture()
+    for preset, weights in PS.PRESETS.items():
+        ms = PR.score_members(PR.score_gaps(res, TARGETS_70, weights))
+        assert ms["MemberKey"].tolist() == PRIORITY_ORDER, f"{preset}: {ms['MemberKey'].tolist()}"
+        scores = ms["Member score"].tolist()     # strictly decreasing: the order isn't a tie-break
+        assert all(a > b for a, b in zip(scores, scores[1:])), f"{preset}: {scores}"
+
+
+def test_priority_scores_by_hand():
+    """Default weights 30/20/20/20/10, as of 10/1/2025 (91 days left).
+    Member 4, mammogram gap: star 1/3 x 30 = 10; mammogram rate 1 of 3 -> 37 points below 70%
+    -> distance maxed = 20; ease 3 -> 0.5 x 20 = 10; risk 0; time 30/91 x 10 = 3.30 -> 43.30."""
+    ms = PR.score_members(PR.score_gaps(priority_fixture(), TARGETS_70, PS.PRESETS[PS.DEFAULT_PRESET]))
+    s = ms.set_index("MemberKey")["Member score"]
+    assert abs(s["99700000004"] - (10 + 20 + 10 + 0 + 10 * 30 / 91)) < 1e-9
+    # Member 5, cervical: star 0; rate 2 of 3 -> 3.33 points below -> 0.111 x 20 = 2.22; ease 2 -> 5; time 3.30
+    assert abs(s["99700000005"] - (0 + 20 * (0.7 - 2 / 3) / 0.30 + 5 + 10 * 30 / 91)) < 1e-9
+
+
+def test_priority_breakdown_adds_up_and_stays_in_range():
+    res = fixture_results()[2].pipe(lambda r: attribute(r, fixture_results()[1]))
+    for weights in PS.PRESETS.values():
+        gaps = PR.score_gaps(res, TARGETS_70, weights)
+        assert gaps["Gap score"].between(0, 100).all()
+        ms = PR.score_members(gaps)
+        parts = ms[[PS.FACTOR_LABELS[f] for f in PS.FACTORS]].sum(axis=1)
+        assert ((parts - ms["Member score"]).abs() < 1e-9).all()
+        assert ms["Member score"].between(0, 100).all() and (ms["Member score"] < 100).all()
+
+
+def test_priority_single_factor_weight():
+    """All weight on clinical risk: gap score = 100 x risk value (HbA1c 10.5 and BP 172/104 = 100)."""
+    gaps = PR.score_gaps(priority_fixture(), TARGETS_70, {"risk": 1}).set_index(["MemberKey", "Measure"])
+    assert gaps.loc[("99700000001", "GSD"), "Gap score"] == 100
+    assert gaps.loc[("99700000001", "CBP"), "Gap score"] == 100
+    assert gaps.loc[("99700000001", "EED"), "Gap score"] == 0
+    assert gaps.loc[("99700000001", "GSD"), "Next action"].startswith("Urgent")
+
+
+def test_priority_time_left():
+    """As of 12/15/2025 (16 days left): colonoscopy-type gaps (60 days) can't finish -> time 0 + flag;
+    a BP recheck (7 days) still can -> time 7/16."""
+    gaps = PR.score_gaps(priority_fixture(), TARGETS_70, PS.PRESETS[PS.DEFAULT_PRESET],
+                         as_of=date(2025, 12, 15)).set_index(["MemberKey", "Measure"])
+    col = gaps.loc[("99700000001", "COL-E")]
+    assert col["v_time"] == 0 and "Too late" in col["Flags"]
+    assert abs(gaps.loc[("99700000001", "CBP"), "v_time"] - 7 / 16) < 1e-9
+
+
+def test_fairness_table():
+    ms = PR.score_members(PR.score_gaps(priority_fixture(), TARGETS_70, PS.PRESETS[PS.DEFAULT_PRESET]))
+    f = PR.fairness(ms, top_n=2)
+    for group, g in f.groupby("Group"):
+        assert g["Top 2 (n)"].sum() == 2 and g["All with open gaps (n)"].sum() == 5
+    # top 2 = member 1 (man) + member 2 (woman) -> men are 50% of the top 2 but 20% of all 5
+    assert f.set_index(["Group", "Value"]).loc[("Sex", "Male"), "Top 2 %"] == 50
 
 
 # ------------------------------------------------------------------ report
@@ -230,7 +298,9 @@ TESTS = [test_rule_tests_all_pass, test_ages_as_of_dec_31, test_explanation_step
          test_excluded_rows_have_reason_and_evidence_date,
          test_bcs_reporting_groups, test_rejected_records_main_dataset, test_duplicate_in_fixture_is_rejected,
          test_every_row_has_a_data_source, test_dataset_is_frozen, test_gaps_to_goal_arithmetic,
-         test_provider_attribution_and_scorecard, test_priority_score]
+         test_provider_attribution_and_scorecard, test_priority_ranking_order_every_preset,
+         test_priority_scores_by_hand, test_priority_breakdown_adds_up_and_stays_in_range,
+         test_priority_single_factor_weight, test_priority_time_left, test_fairness_table]
 
 if __name__ == "__main__":
     pd.set_option("display.width", 220)

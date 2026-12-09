@@ -5,23 +5,18 @@ Kept separate from app.py so the arithmetic can be tested like the measure rules
   * attribute()          - which provider each member belongs to
   * gaps_to_goal()       - closures needed to reach a target rate, per measure
   * provider_scorecard() - open gaps and compliance rate by attributed provider
-  * priority_list()      - members ranked by an explained priority score
+  (the outreach priority score lives in priority.py, settings in priority_settings.py)
 """
 
 import math
 
 import pandas as pd
 
-from data_cleaning import MEASUREMENT_YEAR
 from measures import CLOSED, EXCLUDED, MEASURES, NOT_ENROLLED, OPEN
 
 UNATTRIBUTED = "Unattributed"
 DEFAULT_TARGET = 70
 
-# Priority score weights (shown in the app next to the list)
-POINTS_PER_OPEN_GAP = 10
-POINTS_OUT_OF_CONTROL = 5       # an open GSD/CBP gap whose latest result is above goal
-POINTS_NO_ACTIVITY = 3          # no clinical data at all in the measurement year
 
 
 def attribute(results, clinical):
@@ -80,33 +75,3 @@ def provider_measure_rates(attributed):
         return round(100 * c / (c + o)) if c + o else None
     pivot = attributed.groupby(["Attributed PCP", "Measure"]).apply(rate, include_groups=False).unstack()
     return pivot.reindex(columns=list(MEASURES))
-
-
-def priority_list(attributed, clinical):
-    """Members with at least one open gap, ranked by:
-        score = 10 x open gaps + 5 x out-of-control results + 3 if no 2025 clinical data."""
-    active = set(clinical.loc[clinical["DOS"].apply(lambda d: d.year) == MEASUREMENT_YEAR, "MemberKey"])
-    rows = []
-    for key, g in attributed[attributed["Status"] == OPEN].groupby("MemberKey"):
-        n_open = len(g)
-        n_ooc = int(g["Out of control"].sum())
-        no_activity = key not in active
-        score = POINTS_PER_OPEN_GAP * n_open + POINTS_OUT_OF_CONTROL * n_ooc + POINTS_NO_ACTIVITY * no_activity
-        why = [f"{n_open} open gap{'s' if n_open > 1 else ''} × {POINTS_PER_OPEN_GAP}"]
-        if n_ooc:
-            why.append(f"{n_ooc} out-of-control result{'s' if n_ooc > 1 else ''} × {POINTS_OUT_OF_CONTROL}")
-        if no_activity:
-            why.append(f"no {MEASUREMENT_YEAR} clinical data +{POINTS_NO_ACTIVITY}")
-        first = g.iloc[0]
-        rows.append({"Priority score": score, "Member": first["Name"], "MemberKey": key,
-                     "Age": first["Age"], "Open gaps": n_open,
-                     "Open measures": ", ".join(sorted(g["Measure"])),
-                     "Out-of-control results": n_ooc,
-                     f"No {MEASUREMENT_YEAR} data": "Yes" if no_activity else "",
-                     "Why this score": " + ".join(why),
-                     "Gap details": " | ".join(f"{m}: {r}" for m, r in zip(g["Measure"], g["Reason"])),
-                     "Attributed PCP": first["Attributed PCP"]})
-    out = pd.DataFrame(rows).sort_values(["Priority score", "Open gaps", "Member"],
-                                         ascending=[False, False, True]).reset_index(drop=True)
-    out.insert(0, "Rank", range(1, len(out) + 1))
-    return out

@@ -39,3 +39,8 @@ MemberKey,Name,Where it lives,Added,Measures tested,What it tests
 99800000030,"Test, BCS Left Mastectomy Only",Rule-test fixture only (test_data/),"v4 (Dec 7, 2026)",BCS-E,One side only does not exclude
 99800000031,"Test, CCS Cervical Agenesis",Rule-test fixture only (test_data/),"v4 (Dec 7, 2026)",CCS-E,Q51.5 excludes from CCS-E
 99800000032,"Test, GSD GMI Latest",Rule-test fixture only (test_data/),"v4 (Dec 7, 2026)",GSD,Most recent glycemic status is a GMI (7.2) after an HbA1c (8.5)
+99700000001,"Priority Test 1, Very High A1c and BP",Priority-ranking fixture only (test_data/priority_test_*.csv),"v5 (Dec 9, 2026)",Priority score,"Must rank 1st: HbA1c 10.5 and BP 172/104 (two high-risk, triple-weighted gaps) + EED, KED, COL-E gaps"
+99700000002,"Priority Test 2, A1c 9.6 Only",Priority-ranking fixture only (test_data/priority_test_*.csv),"v5 (Dec 9, 2026)",Priority score,"Must rank 2nd: one high-risk, triple-weighted gap (GSD); everything else closed"
+99700000003,"Priority Test 3, Two Screenings",Priority-ranking fixture only (test_data/priority_test_*.csv),"v5 (Dec 9, 2026)",Priority score,"Must rank 3rd: woman 67, mammogram + colorectal gaps (Star weight 1)"
+99700000004,"Priority Test 4, One Mammogram",Priority-ranking fixture only (test_data/priority_test_*.csv),"v5 (Dec 9, 2026)",Priority score,"Must rank 4th: woman 45, mammogram gap only; score checked by hand (43.3)"
+99700000005,"Priority Test 5, Cervical Only",Priority-ranking fixture only (test_data/priority_test_*.csv),"v5 (Dec 9, 2026)",Priority score,"Must rank 5th: woman 35, cervical screening only (not a Star measure); score checked by hand (10.5)"

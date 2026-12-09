@@ -67,7 +67,9 @@ data/clinical_extract.csv   (28 CDI columns + Data Source: Claims /      ┘  (n
 | `docs/NCQA_MY2025_RULES.md` | The **NCQA MY 2025 rules review**: 57 rules, each with a cited source, the code's behavior, and Match / Mismatch / Unverified. |
 | `data_cleaning.py` | Reads both files, fixes what can be fixed, **rejects** rows it can't use (with the reason), and records every issue in a data-quality log. |
 | `measures.py` | The HEDIS rules. One function per measure returns *Open gap / Closed / Excluded*, a reason, an evidence date, and an **audit trail**: every check made, with the data found and Pass/Fail. |
-| `business.py` | Business view arithmetic: provider attribution, gaps to goal, provider scorecard, priority score. |
+| `business.py` | Business view arithmetic: provider attribution, gaps to goal, provider scorecard. |
+| `priority_settings.py` | **All weights and ratings for the outreach priority score** in one labeled file: CMS Star weights (with sources), ease ratings, lead times, risk thresholds, next actions, factor weights and presets. |
+| `priority.py` | The priority score engine: scores each open gap 0–100, combines a member's gaps, picks the next action, and builds the fairness table. |
 | `rule_tests.py` | Runs the hand-built test members in `test_data/` through the measure engine and compares every result with its expected answer. |
 | `test_data/` | **Test members, clearly labeled.** `TEST_MEMBERS.csv` is the registry of every test member (where it lives, what it tests); `expected_results.csv` holds the hand-worked answers. See `test_data/README.md`. |
 | `app.py` | The Streamlit dashboard. |
@@ -96,10 +98,39 @@ data/clinical_extract.csv   (28 CDI columns + Data Source: Claims /      ┘  (n
   provider (sortable by clicking a column), a provider × measure breakdown, and a **download of each
   provider's gap list**. Attribution = the PCP on the member's most recent visit; members with no PCP
   visit are grouped under **Unattributed**.
-- **Priority list:** members with open gaps ranked by a simple, explained score:
-  **10 points per open gap + 5 per open GSD/CBP gap whose latest result is out of control**
-  (HbA1c ≥ 8% or BP ≥ 140/90) **+ 3 if the member has no 2025 clinical data at all**. Each row shows
-  its arithmetic ("4 open gaps × 10 + 1 out-of-control result × 5"). Filterable by provider; downloadable.
+- **Priority worklist:** members ranked by an **explainable priority score** (details below), with
+  provider and measure filters, a points-per-factor breakdown, a suggested next action for every gap,
+  a download, and a fairness check.
+
+![Priority worklist](screenshots/12_priority_worklist.png)
+
+#### How the priority score works
+
+Every **open gap** scores 0–100 from five factors (each worth 0–1, times its share of 100 points):
+
+| Factor | What it measures | Default share |
+|---|---|---|
+| **Star weight** | CMS 2027 Star Ratings weight ÷ 3 (measurement year 2025 data): GSD and CBP = 3 (intermediate outcomes), EED, KED, BCS-E, COL-E = 1, CCS-E = 0 (not a Medicare Star measure; unverified) | 30 |
+| **Distance to target** | how far the measure's rate is below its *Gaps to goal* target (full at 30 points below) | 20 |
+| **Ease of closure** | an editable 1–5 rating per measure (BP recheck = 5 … colorectal = 2) | 20 |
+| **Clinical risk** | HbA1c > 9 or BP with systolic ≥ 160 or diastolic ≥ 100 = 1.0; HbA1c 8–9 or BP 140–159/90–99 = 0.5; no usable result = 0.25; screenings = 0 | 20 |
+| **Time left in year** | the gap's lead time ÷ days left (as of an editable date, default Oct 1, 2025): long-lead gaps rise first; gaps that can't close by Dec 31 score 0 and are flagged | 10 |
+
+A member's score = best gap + 20% of each other gap's score, scaled by the room left below 100. One
+call can close several gaps, so more gaps always add points, but nobody ties at a cap. Sliders change
+each factor's share, and **Stars focus** (Star weight 45, distance 30) and **Member health focus**
+(clinical risk 60) presets are one click away. Every weight, rating and threshold lives in
+`priority_settings.py`.
+
+**Star weight sources:** [CMS 2027 Star Ratings measures and weights](https://www.cms.gov/files/document/2027-star-ratings-measures.pdf),
+[CMS 2027 Technical Notes](https://www.cms.gov/files/document/2027-star-ratings-technical-notes.pdf),
+[CMS 2026 measures](https://www.cms.gov/files/document/2026-star-ratings-measures.pdf),
+[42 CFR 422.166](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-422/subpart-D).
+6 of 7 confirmed; CCS-E's "not a Star measure" is unverified (absent from the CMS lists).
+
+**Fairness check:** the top 100 members are compared with all members who have open gaps, by age group,
+sex and whether they have an attributed provider; a difference of 10+ percentage points is flagged.
+With the default settings nothing is flagged (largest difference: men 8 points more common in the top 100).
 
 ![Gaps to goal](screenshots/5_business_gaps_to_goal.png)
 
@@ -314,6 +345,14 @@ The 8 members embedded in the main dataset, worked by hand:
 | | CCS-E | HPV test 8/15/2024 (age 40) | HPV within 2021–25 at age 30+ → **Closed** | ✅ |
 | **Peter Novak**, M, b. 1960 → **65**, diabetic + hypertensive | CBP, KED | ESRD N18.6 (2023), dialysis Z99.2 (2025); BP 128/78 | ESRD/dialysis → **Excluded** from CBP and KED | ✅ |
 | | GSD, EED | A1c 6.9 (5/5/25); no eye exam | ESRD doesn't exclude these → GSD **Closed**, EED **Open** | ✅ |
+
+**Priority ranking test.** Five hand-built members (`test_data/priority_test_*.csv`) have an obvious
+correct order: (1) HbA1c 10.5 **and** BP 172/104 plus three screening gaps, (2) HbA1c 9.6 only,
+(3) a woman of 67 missing a mammogram and colorectal screening, (4) a woman of 45 missing only a
+mammogram, (5) a woman of 35 missing only cervical screening. The test checks they come out in exactly
+that order, with strictly decreasing scores, under all three presets, and two scores are checked by
+hand (43.3 and 10.5). Breaking the settings on purpose (switching off Star weight and risk, letting extra
+gaps add nothing, making CCS-E a Star measure, rating mammograms hardest) is caught by these tests.
 
 Other checks in `test_measures.py`: every explanation agrees with its result and shows the actual
 values and data sources; excluded rows carry a reason and evidence date; the BCS-E reporting

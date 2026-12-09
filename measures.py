@@ -203,11 +203,11 @@ class Trace:
         self.steps.append({"Stage": stage, "Check": check, "Data found": data, "Outcome": outcome})
         return outcome == PASS
 
-    def finish(self, status, reason, evidence_date=None, out_of_control=False):
+    def finish(self, status, reason, evidence_date=None, out_of_control=False, value=None):
         """out_of_control: an open gap whose latest result is above goal (HbA1c >= 8%,
         BP >= 140/90) - used by the Business view priority score."""
         return {"Status": status, "Reason": reason, "Evidence date": evidence_date,
-                "Out of control": out_of_control, "Steps": self.steps}
+                "Out of control": out_of_control, "Result value": value, "Steps": self.steps}
 
     def skip_numerator(self, label):
         self.add(NUMER, label, "Skipped: the member is excluded, so the numerator is not assessed", SKIPPED)
@@ -427,9 +427,10 @@ def gsd(member, rows):
         t.add(NUMER, check, f"Most recent test {fmt(last_date)}: {', '.join(f'{x:g}%' for x in values)} "
               f"-> {v:g}% [source: {sources(day[day['A1c'].notna()])}]", PASS if ok else FAIL)
         if ok:
-            return t.finish(CLOSED, f"Last {name} {v:g}% on {fmt(last_date)} (under 8%)", last_date)
+            return t.finish(CLOSED, f"Last {name} {v:g}% on {fmt(last_date)} (under 8%)", last_date,
+                            value={"A1c": v})
         return t.finish(OPEN, f"Last {name} {v:g}% on {fmt(last_date)} (8% or higher)", last_date,
-                        out_of_control=True)
+                        out_of_control=True, value={"A1c": v})
     # No numeric value -> fall back to the CPT Category II result code (spec row 17)
     cpt2 = sorted(set(day["CPT"]) & set(A1C_CPT2))
     if cpt2:
@@ -439,11 +440,12 @@ def gsd(member, rows):
               f"[source: {sources(day[day['CPT'] == code])}]", PASS if ok else FAIL)
         return t.finish(CLOSED if ok else OPEN,
                         f"Last HbA1c {A1C_CPT2[code]} on {fmt(last_date)} (code {code})", last_date,
-                        out_of_control=not ok)
+                        out_of_control=not ok, value={"A1c band": code})
     # NCQA: a test with no result counts as not controlled
     t.add(NUMER, check, f"Most recent test {fmt(last_date)} has no result value and no CPT II code "
           f"(NCQA: counts as not controlled) [source: {sources(day)}]", FAIL)
-    return t.finish(OPEN, f"HbA1c on {fmt(last_date)} has no result value", last_date)
+    return t.finish(OPEN, f"HbA1c on {fmt(last_date)} has no result value", last_date,
+                    value={"A1c": None, "no_result": True})
 
 
 def cbp(member, rows):
@@ -516,9 +518,15 @@ def cbp(member, rows):
     dos, s_txt, d_txt, ok, detail, src = max(readings, key=lambda r: r[0])   # most recent date
     t.add(NUMER, "Most recent reading below 140/90 (lowest systolic and diastolic that day)",
           f"{fmt(dos)}: {s_txt}/{d_txt}{detail} [source: {src}]", PASS if ok else FAIL)
+    def num(x):
+        try:
+            return float(x)
+        except ValueError:
+            return None
+    bp = {"SBP": num(s_txt), "DBP": num(d_txt), "text": f"{s_txt}/{d_txt}"}
     if ok:
-        return t.finish(CLOSED, f"Last BP {s_txt}/{d_txt} on {fmt(dos)} (under 140/90)", dos)
-    return t.finish(OPEN, f"Last BP {s_txt}/{d_txt} on {fmt(dos)}", dos, out_of_control=True)
+        return t.finish(CLOSED, f"Last BP {s_txt}/{d_txt} on {fmt(dos)} (under 140/90)", dos, value=bp)
+    return t.finish(OPEN, f"Last BP {s_txt}/{d_txt} on {fmt(dos)}", dos, out_of_control=True, value=bp)
 
 
 def eed(member, rows):
@@ -772,7 +780,7 @@ MEASURE_FUNCTIONS = {"GSD": gsd, "CBP": cbp, "EED": eed, "KED": ked,
                      "BCS-E": bcs, "COL-E": col, "CCS-E": ccs}
 
 RESULT_COLUMNS = ["MemberKey", "Name", "Age", "Gender", "Measure", "Measure name", "Status",
-                  "Reason", "Evidence date", "Reporting group", "Out of control", "Steps"]
+                  "Reason", "Evidence date", "Reporting group", "Out of control", "Result value", "Steps"]
 
 
 def evaluate(members, clinical):
